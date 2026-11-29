@@ -311,6 +311,7 @@ export function createMemoEditor({
   let pendingDraftSave = false; // 한글 조합 중에 누른 Ctrl+S
   let pendingPreviewToggle = false; // 한글 조합 중에 누른 Ctrl+Shift+P
   let savedMemo = hasMemo; // 저장된 메모가 있는지 (비우고 저장하면 지워진다고 알린다)
+  let docked = false; // 지면 옆에 붙여 두었는지 (setDocked)
   // 미리보기를 끄면 돌아갈 보기 (작성 또는 나란히). 사용자가 고른 보기를 기억한다
   let lastEditMode = preferred === 'preview' ? 'write' : preferred;
 
@@ -348,12 +349,8 @@ export function createMemoEditor({
     setMode(mode() === 'preview' ? lastEditMode : 'preview', { focusVisible: true });
   }
 
-  // 나란히 보기에서 양옆으로 한쪽에 얼마씩 넓힐지(--memo-extend), 넓힌 폭으로 나란히 보기를 쓸 수 있는지 정한다.
-  // 편집기는 평소 놓인 칸(부모)을 꽉 채우므로, 지금 보기와 상관없이 부모의 폭과 위치로 잰다
-  function layout() {
-    const parent = el.parentElement;
-    if (!parent) return;
-    const base = parent.clientWidth;
+  // 나란히 보기에서 양옆으로 한쪽에 얼마씩 넓힐지와, 그만큼 넓히면 지면 밖까지 나가는지(overhang)
+  function measureExtend(parent, base) {
     const box = parent.getBoundingClientRect();
     const viewport = document.documentElement.clientWidth;
     let side = Math.min((SPLIT_MAX_WIDTH - base) / 2, box.left - SPLIT_EDGE_GAP, viewport - box.right - SPLIT_EDGE_GAP);
@@ -364,9 +361,20 @@ export function createMemoEditor({
       side = padding - SPLIT_SHEET_INSET;
     }
     const extend = Math.max(0, Math.floor(side));
+    return { extend, overhang: extend > 0 && (!sheet || extend > padding) };
+  }
+
+  // 나란히 보기에서 양옆으로 한쪽에 얼마씩 넓힐지(--memo-extend), 넓힌 폭으로 나란히 보기를 쓸 수 있는지 정한다.
+  // 편집기는 평소 놓인 칸(부모)을 꽉 채우므로, 지금 보기와 상관없이 부모의 폭과 위치로 잰다.
+  // 지면 옆에 붙여 둔 편집기는 넓히지 않는다 (양옆으로 넓히면 옆의 지면을 덮는다)
+  function layout() {
+    const parent = el.parentElement;
+    if (!parent) return;
+    const base = parent.clientWidth;
+    const { extend, overhang } = docked ? { extend: 0, overhang: false } : measureExtend(parent, base);
     el.style.setProperty('--memo-extend', `${extend}px`);
     el.classList.toggle('can-extend', extend > 0);
-    el.classList.toggle('is-overhang', extend > 0 && (!sheet || extend > padding));
+    el.classList.toggle('is-overhang', overhang);
     const nextWide = base + extend * 2 >= SPLIT_MIN_WIDTH;
     if (nextWide === wide) return;
     wide = nextWide;
@@ -419,9 +427,14 @@ export function createMemoEditor({
   }
 
   // ----- 작성 칸 높이: 글 길이에 맞춰 늘리되 화면 높이의 65%까지만 (넘으면 칸 안에서 넘긴다) -----
+  // 지면 옆에 붙여 둔 편집기는 그 자리의 높이를 채우고, 작성 칸은 남은 높이를 다 쓴다 (memo.css의 .is-docked)
 
   function autosize() {
     if (mode() === 'preview') return;
+    if (docked) {
+      input.style.height = '';
+      return;
+    }
     const scrollY = window.scrollY;
     const scrollTop = input.scrollTop;
     input.style.height = 'auto';
@@ -835,6 +848,15 @@ export function createMemoEditor({
       if (el.parentElement) resizeObserver.observe(el.parentElement);
       layout();
       applyMode();
+    },
+    // 지면 옆(넓은 화면의 오른쪽 여백)에 붙여 둘지. 붙이면 그 자리의 높이를 채우고, 나란히 보기에서도 양옆으로 넓히지 않는다.
+    // 붙이고 떼는 것은 화면이 CSS로 자리를 옮겨서 한다 (편집기를 다른 곳으로 옮기지 않아 포커스·커서·되돌리기 기록이 그대로 남는다)
+    setDocked(value) {
+      if (docked === value) return;
+      docked = value;
+      el.classList.toggle('is-docked', docked);
+      layout();
+      autosize();
     },
     // keepSelection: 확인 창에서 '계속 쓰기'로 돌아올 때처럼, 커서를 끝으로 옮기지 않고 쓰던 자리로 돌아간다
     focus({ keepSelection = false } = {}) {

@@ -330,6 +330,33 @@
   box-shadow: 0 0 0 3px var(--primary-light), var(--paper-shadow);
 }
 
+/* 지면 옆에 붙인 편집기 (넓은 화면의 질문 화면, memo-ui.js의 setDocked): 붙인 자리의 높이를 꽉 채우고,
+   작성 칸(미리보기에서는 미리보기)이 머리와 꼬리를 뺀 높이를 다 쓴다. 넘치는 글은 칸 안에서 넘긴다.
+   답변을 넘겨 읽는 동안 지면 옆에 떠 있는 한 장이라 종이 그림자를 준다 */
+.memo-editor.is-docked {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-shadow: var(--paper-shadow);
+}
+
+.memo-editor.is-docked:focus-within { box-shadow: 0 0 0 3px var(--primary-light), var(--paper-shadow); }
+
+.memo-editor.is-docked .memo-panes {
+  flex: 1;
+  min-height: 160px;
+}
+
+.memo-editor.is-docked .memo-input {
+  height: 100%;
+  min-height: 0;
+}
+
+.memo-editor.is-docked[data-mode="preview"] .memo-pane-preview {
+  height: 100%;
+  overflow-y: auto;
+}
+
 .memo-toolbar {
   display: flex;
   flex-wrap: wrap;
