@@ -301,7 +301,7 @@
 /* 아직 GitHub에 올리지 않은 메모: 오류가 아니라 남은 일이라 빨강 대신 '복습 필요'와 같은 주황으로 둔다 */
 .memo-foot-warn { color: var(--review); font-weight: 600; }
 
-/* ---------- 편집기: 머리(보기 전환, 서식) · 본문(작성 / 미리보기 / 나란히) · 꼬리(정보, 버튼) ---------- */
+/* ---------- 편집기: 머리(보기 전환, 서식) · 본문(작성 / 미리보기) · 꼬리(정보, 버튼) ---------- */
 .memo-editor {
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
@@ -315,32 +315,22 @@
   box-shadow: 0 0 0 3px var(--primary-light);
 }
 
-/* 나란히 보기: 양옆 여백으로 똑같이 넓힌다 (한쪽에 넓힐 폭 --memo-extend는 memo-ui.js가 창 폭에 맞춰 잰다).
-   가운데가 지면과 맞아, 넓은 화면에서도 글 사이에 넓게 넣은 그림처럼 보인다.
-   지면 밖까지 나가면(is-overhang) 종이 위에 올린 한 장처럼 보이도록 그림자를 준다 */
-.memo-editor.can-extend[data-mode="split"] {
-  position: relative;
-  z-index: 1;
-  margin-inline: calc(-1 * var(--memo-extend, 0px));
-}
-
-.memo-editor.is-overhang[data-mode="split"] { box-shadow: var(--paper-shadow); }
-
-.memo-editor.is-overhang[data-mode="split"]:focus-within {
-  box-shadow: 0 0 0 3px var(--primary-light), var(--paper-shadow);
-}
-
-/* 지면 옆에 붙인 편집기 (넓은 화면의 질문 화면, memo-ui.js의 setDocked): 붙인 자리의 높이를 꽉 채우고,
+/* 화면 오른쪽 끝에 붙인 편집기 (넓은 화면의 질문 화면, memo-ui.js의 setDocked): 붙인 칸의 높이를 꽉 채우고,
    작성 칸(미리보기에서는 미리보기)이 머리와 꼬리를 뺀 높이를 다 쓴다. 넘치는 글은 칸 안에서 넘긴다.
-   답변을 넘겨 읽는 동안 지면 옆에 떠 있는 한 장이라 종이 그림자를 준다 */
+   옆의 지면(.doc-container)과 같은 한 장으로 보이게 테두리 없이 종이 그림자만 두고, 쓰는 동안에도 테두리를 칠하지 않는다.
+   모서리도 지면처럼 2px로 둥글리되, 화면 끝에 붙은 오른쪽은 둥글리지 않는다.
+   (지면 안에서 여는 편집기는 같은 종이 위에 놓이므로 테두리로 칸을 나눈다) */
 .memo-editor.is-docked {
   display: flex;
   flex-direction: column;
   height: 100%;
+  border: none;
+  border-radius: 2px 0 0 2px;
   box-shadow: var(--paper-shadow);
 }
 
-.memo-editor.is-docked:focus-within { box-shadow: 0 0 0 3px var(--primary-light), var(--paper-shadow); }
+.memo-editor.is-docked:focus-within { box-shadow: var(--paper-shadow); }
+.memo-editor.is-docked .memo-toolbar { border-radius: 2px 0 0 0; }
 
 .memo-editor.is-docked .memo-panes {
   flex: 1;
@@ -451,13 +441,6 @@
 .memo-editor[data-mode="preview"] .memo-format { visibility: hidden; }
 
 /* 본문 */
-.memo-panes { position: relative; }
-
-.memo-editor[data-mode="split"] .memo-panes {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-
 .memo-input {
   display: block;
   width: 100%;
@@ -483,19 +466,6 @@
 
 .memo-editor[data-mode="preview"] .memo-input { display: none; }
 .memo-editor[data-mode="write"] .memo-pane-preview { display: none; }
-
-/* 나란히 보기에서는 미리보기가 작성 칸 높이를 따르고, 작성 칸을 넘기면 같은 비율로 따라 넘어간다 */
-.memo-editor[data-mode="split"] .memo-pane-preview {
-  position: relative;
-  border-left: 1px solid var(--rule);
-  background: var(--bg-subtle);
-}
-
-.memo-editor[data-mode="split"] .memo-preview {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-}
 
 .memo-preview {
   min-height: 240px;

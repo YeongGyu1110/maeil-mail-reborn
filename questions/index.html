@@ -46,8 +46,10 @@
 
     /* ---------- 문서 지면 ---------- */
     .page-wrapper {
+      --page-top: 20px; /* 상단 바와 지면 사이 (옆에 붙인 메모 편집기도 이 선에서 시작한다) */
+      --page-bottom: 72px; /* 지면 아래 여백 (옆에 붙인 메모 편집기도 이 선에서 끝난다) */
       max-width: 820px;
-      margin: 20px auto 72px;
+      margin: var(--page-top) auto var(--page-bottom);
       padding: 0 20px;
     }
 
@@ -407,40 +409,42 @@
       color: var(--text-muted);
     }
 
-    /* ---------- 넓은 화면에서 메모를 쓸 때: 편집기를 지면 오른쪽 옆에 붙인다 ----------
+    /* ---------- 넓은 화면에서 메모를 쓸 때: 편집기를 화면 오른쪽 끝에 붙인다 ----------
        메모 자리(본문 아래)에서 열면 답변을 보려고 올라가는 동안 쓰던 메모가 화면 밖으로 사라진다.
-       그래서 편집기는 화면에 고정해 지면 옆에 두고, 지면은 왼쪽으로 비켜 자리를 내준다. 둘을 한 덩어리로 화면 가운데에 둔다.
-       화면이 넉넉하면 지면 폭은 그대로고(편집기 폭이 화면을 따라 늘고 준다), 편집기가 가장 좁아진 뒤에는 지면이 줄어든다.
+       그래서 편집기는 화면 오른쪽 끝에 붙여 고정하고, 지면은 편집기 바로 옆(사이 --memo-desk-gap)으로 비킨다.
+       편집기의 위 끝은 맨 위로 올렸을 때의 지면 위 끝과, 아래 끝은 맨 아래로 내렸을 때의 지면 아래 끝과 같은 선에 둔다.
+       편집기 폭은 화면을 따라 늘고 줄어 지면 왼쪽 여백이 지면과 편집기 사이와 같게 한다. 편집기가 가장 넓어진 뒤
+       (넓은 화면)에 남는 자리는 지면 왼쪽 여백으로 가고, 가장 좁아진 뒤(좁은 화면)에는 지면이 줄어든다.
        붙이는 화면 크기는 질문 화면 스크립트의 DESK_QUERY가 정한다 (그보다 좁거나 낮으면 메모 자리에서 연다) */
     .page-wrapper {
-      --memo-desk-width: clamp(400px, calc(100vw - 900px), 640px);
-      --memo-desk-gap: 24px;
+      --memo-desk-gap: 40px;
+      /* 100vw - 870px: 왼쪽 여백(스크롤바 자리 10px 포함) 50 + 지면 780 + 사이 40 */
+      --memo-desk-width: clamp(400px, calc(100vw - 870px), 720px);
     }
 
+    /* 지면 덩어리를 오른쪽 끝에 붙이고(왼쪽 여백은 auto), 오른쪽 안쪽 여백에 편집기와 그 사이 자리를 둔다 */
     .page-wrapper.is-memo-docked {
-      max-width: calc(820px + var(--memo-desk-gap) + var(--memo-desk-width));
-      padding-right: calc(20px + var(--memo-desk-gap) + var(--memo-desk-width));
+      max-width: calc(800px + var(--memo-desk-gap) + var(--memo-desk-width));
+      margin-right: 0;
+      padding-right: calc(var(--memo-desk-gap) + var(--memo-desk-width));
     }
 
-    /* 지면 덩어리의 오른쪽 안쪽 여백(padding-right) 자리에 놓는다. 고정 위치의 100%는 스크롤바 자리를 뺀 화면 폭이라,
-       가운데에 놓인 덩어리(body 폭 기준)와 같은 폭으로 계산된다 */
     .is-memo-docked .memo-desk {
       position: fixed;
-      top: calc(var(--nav-height) + 20px);
-      bottom: 20px;
-      right: calc(max(0px, (100% - 820px - var(--memo-desk-gap) - var(--memo-desk-width)) / 2) + 20px);
+      top: calc(var(--nav-height) + var(--page-top));
+      right: 0;
+      bottom: var(--page-bottom);
       z-index: 10;
       width: var(--memo-desk-width);
     }
 
-    /* 겹친 곳 고르기도 같은 자리에서 연다: 자리 높이를 채우는 한 장으로 두고, 메모 전체 상자가 남은 높이를 쓴다 */
+    /* 겹친 곳 고르기도 같은 자리에서 연다: 편집기처럼 칸을 채우는 지면 한 장으로 두고, 메모 전체 상자가 남은 높이를 쓴다 */
     .is-memo-docked .memo-desk .memo-conflict {
       display: flex;
       flex-direction: column;
       height: 100%;
       padding: 18px 20px 16px;
-      border: 1px solid var(--rule-strong);
-      border-radius: var(--radius);
+      border-radius: 2px 0 0 2px;
       background: var(--bg-paper);
       box-shadow: var(--paper-shadow);
     }
@@ -683,7 +687,7 @@
           <div id="memo-body">
             <p class="memo-loading">메모를 불러오는 중…</p>
           </div>
-          <!-- 메모 편집기(와 겹친 곳 고르기)를 여는 자리. 넓은 화면에서는 지면 오른쪽 옆에 붙는다 (.is-memo-docked) -->
+          <!-- 메모 편집기(와 겹친 곳 고르기)를 여는 자리. 넓은 화면에서는 화면 오른쪽 끝에 붙는다 (.is-memo-docked) -->
           <div id="memo-desk" class="memo-desk" hidden></div>
         </div>
       </section>
@@ -1204,10 +1208,10 @@
       else editor.setDraftState(unsaved ? '저장하지 않은 변경 있음' : '');
     }
 
-    // 편집기를 둘 자리. 넓은 화면에서는 지면 오른쪽 옆에 붙여, 답변을 위아래로 넘겨 읽으면서도 쓰던 메모가 계속 보이게 한다.
-    // 좁은 화면(옆에 자리가 없다)이나 아주 낮은 창(붙인 편집기의 저장 버튼이 화면 밖으로 나간다)에서는 전처럼 메모 자리에서 연다.
-    // 폭은 위 스타일의 .is-memo-docked와 맞춘다
-    const DESK_QUERY = window.matchMedia('(min-width: 1120px) and (min-height: 480px)');
+    // 편집기를 둘 자리. 넓은 화면에서는 화면 오른쪽 끝(지면 옆)에 붙여, 답변을 위아래로 넘겨 읽으면서도 쓰던 메모가 계속 보이게 한다.
+    // 좁은 화면(옆에 자리가 없다)이나 낮은 창(붙인 편집기가 작성 칸을 둘 높이가 모자라 저장 버튼이 화면 밖으로 나간다)에서는
+    // 전처럼 메모 자리에서 연다. 폭은 위 스타일의 .is-memo-docked와 맞춘다
+    const DESK_QUERY = window.matchMedia('(min-width: 1120px) and (min-height: 560px)');
 
     // 편집기를 열고 닫을 때, 창 크기가 붙이는 크기를 넘나들 때 부른다. 편집기는 #memo-desk에 그대로 두고 CSS로 자리만 바꾼다
     // (다시 만들거나 옮기지 않으므로 쓰던 글·커서·되돌리기 기록이 그대로 남는다).

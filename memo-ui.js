@@ -1,6 +1,6 @@
 // 질문 화면의 메모 보기와 메모 편집기. 저장·불러오기는 memo-core.js가 하고, 여기서는 화면만 다룬다.
 // - createMemoView: 메모를 마크다운으로 그리고, 길면 접어 두었다가 펼치고 접을 수 있게 한다
-// - createMemoEditor: 작성 / 미리보기 / 나란히 보기, 서식 버튼, 단축키, 목록 이어 쓰기를 갖춘 편집기
+// - createMemoEditor: 작성 / 미리보기, 서식 버튼, 단축키, 목록 이어 쓰기를 갖춘 편집기
 import { MEMO_MAX, loadMarkdown, renderMarkdown, readStore, writeStore } from './memo-core.js';
 import { joinParts } from './memo-merge.js';
 
@@ -137,16 +137,8 @@ export function createMemoView(text, { id }) {
 
 // ---------- 메모 편집기 ----------
 
-const MODE_KEY = 'maeil-memo-mode'; // 마지막으로 고른 보기 (이 브라우저에만 기억)
-const SPLIT_MIN_WIDTH = 600; // 나란히 보기를 쓸 수 있는 편집기 폭 (양옆 여백까지 넓힌 폭으로 잰다)
-// 나란히 보기에서는 칸 하나가 지면 폭의 절반이라 긴 메모의 줄이 너무 짧아진다. 그래서 편집기를 양옆 여백으로 똑같이 넓힌다.
-// 지면이 화면 가운데에 있으므로 한쪽으로만 넓히면 넓은 화면에서 편집기가 한쪽으로 쏠려 지면을 빠져나간 것처럼 보인다.
-// 가운데를 지면과 맞춰 양옆으로 나가면 글 사이에 넓게 넣은 그림처럼 의도한 모양으로 읽힌다
-const SPLIT_MAX_WIDTH = 1000; // 넓혀도 이 폭까지 (칸 하나에 한글 약 30자)
-const SPLIT_EDGE_GAP = 24; // 넓힌 편집기와 화면 끝 사이
-// 지면 끝에 조금만 걸치면 실수처럼 보인다. 지면 밖으로 이만큼 나가지 못하면 지면 안쪽(끝에서 SPLIT_SHEET_INSET)에서 멈춘다
-const SPLIT_MIN_OVERHANG = 48;
-const SPLIT_SHEET_INSET = 16;
+// 마지막으로 고른 보기: 'write' | 'preview' (이 브라우저에만 기억). 예전에 있던 '나란히'('split')가 남아 있으면 작성으로 연다
+const MODE_KEY = 'maeil-memo-mode';
 const INPUT_MIN_HEIGHT = 240;
 const PREVIEW_DELAY = 120;
 
@@ -202,7 +194,6 @@ export function createMemoEditor({
       <div class="memo-modes" role="group" aria-label="편집 보기">
         <button type="button" class="memo-mode" data-mode="write" aria-pressed="true">작성</button>
         <button type="button" class="memo-mode" data-mode="preview" aria-pressed="false" title="미리보기 켜고 끄기 (${MOD}+Shift+P)">미리보기</button>
-        <button type="button" class="memo-mode" data-mode="split" aria-pressed="false" title="작성하면서 바로 옆에서 미리보기">나란히</button>
       </div>
       <div class="memo-format" role="group" aria-label="마크다운 서식">
         ${FORMATS.map((f) => f
@@ -240,14 +231,13 @@ export function createMemoEditor({
   const draftState = el.querySelector('.memo-draft-state');
   const saveButton = el.querySelector('[data-action="save"]');
   const hint = el.querySelector('.memo-hint');
-  const splitButton = el.querySelector('[data-mode="split"]');
   const commit = el.querySelector('.memo-commit-note');
   const toolbar = el.querySelector('.memo-toolbar');
 
   // ----- 도구 모음: Tab으로 한 번만 멈추는 자리(tabIndex 0)는 마지막으로 머문 버튼 하나다 -----
   let toolbarCurrent = el.querySelector('.memo-format-btn'); // 처음 Alt+F10은 서식 버튼으로 간다
 
-  // 지금 누를 수 있는 도구 버튼 (좁아서 숨긴 '나란히', 미리보기에서 숨긴 서식 버튼은 뺀다)
+  // 지금 누를 수 있는 도구 버튼 (미리보기에서 숨긴 서식 버튼은 뺀다)
   function toolbarItems() {
     return [...toolbar.querySelectorAll('button')]
       .filter((button) => button.getClientRects().length > 0 && getComputedStyle(button).visibility !== 'hidden');
@@ -277,7 +267,7 @@ export function createMemoEditor({
 
   toolbar.addEventListener('keydown', (e) => {
     // 도구 모음에서 Esc는 작성 칸으로 돌아간다 (작성 칸이 없는 미리보기에서는 전처럼 편집 취소)
-    if (e.key === 'Escape' && mode() !== 'preview') {
+    if (e.key === 'Escape' && mode !== 'preview') {
       e.preventDefault();
       e.stopPropagation();
       input.focus();
@@ -301,8 +291,7 @@ export function createMemoEditor({
   commit.textContent = commitNote;
   commit.hidden = !commitNote;
 
-  let preferred = ['write', 'preview', 'split'].includes(readStore('localStorage', MODE_KEY)) ? readStore('localStorage', MODE_KEY) : 'split';
-  let wide = false;
+  let mode = readStore('localStorage', MODE_KEY) === 'preview' ? 'preview' : 'write';
   let previewTimer = 0;
   let previewRun = 0;
   let busy = false;
@@ -311,34 +300,27 @@ export function createMemoEditor({
   let pendingDraftSave = false; // 한글 조합 중에 누른 Ctrl+S
   let pendingPreviewToggle = false; // 한글 조합 중에 누른 Ctrl+Shift+P
   let savedMemo = hasMemo; // 저장된 메모가 있는지 (비우고 저장하면 지워진다고 알린다)
-  let docked = false; // 지면 옆에 붙여 두었는지 (setDocked)
-  // 미리보기를 끄면 돌아갈 보기 (작성 또는 나란히). 사용자가 고른 보기를 기억한다
-  let lastEditMode = preferred === 'preview' ? 'write' : preferred;
-
-  const mode = () => (preferred === 'split' && !wide ? 'write' : preferred);
+  let docked = false; // 화면 오른쪽 끝에 붙여 두었는지 (setDocked)
 
   // ----- 보기 전환 -----
 
   // focusVisible: 단축키로 바꿨을 때 옮겨 간 보기 버튼에 포커스 테두리를 보인다 (focusToolbar와 같은 이유)
   function applyMode({ focus = false, focusVisible = false } = {}) {
-    const current = mode();
-    el.dataset.mode = current;
-    splitButton.hidden = !wide;
+    el.dataset.mode = mode;
     for (const button of el.querySelectorAll('.memo-mode')) {
-      button.setAttribute('aria-pressed', String(button.dataset.mode === current));
+      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
-    if (current !== 'preview') autosize();
-    if (current !== 'write') renderPreview();
+    if (mode === 'write') autosize();
+    else renderPreview();
     updateToolbarStop(); // 보기에 따라 숨는 버튼이 달라진다
     if (!focus) return;
     // 미리보기에서는 작성 칸이 숨으므로 눌린 보기 버튼에 포커스를 둔다 (Esc, Ctrl+Enter, Ctrl+Shift+P가 계속 편집기에 닿게)
-    if (current === 'preview') el.querySelector('.memo-mode[aria-pressed="true"]').focus({ focusVisible });
+    if (mode === 'preview') el.querySelector('.memo-mode[aria-pressed="true"]').focus({ focusVisible });
     else input.focus();
   }
 
   function setMode(next, { focusVisible = false } = {}) {
-    preferred = next;
-    if (next !== 'preview') lastEditMode = next;
+    mode = next;
     writeStore('localStorage', MODE_KEY, next);
     applyMode({ focus: true, focusVisible });
   }
@@ -346,47 +328,13 @@ export function createMemoEditor({
   // Ctrl+Shift+P (맥은 Cmd+Shift+P): 미리보기를 켜고 끈다. GitHub 편집기의 작성·미리보기 전환과 같은 키다.
   // Firefox는 이 키를 사생활 보호 창 열기로 예약해 페이지에 전달하지 않으므로, Firefox에서는 사생활 보호 창이 열린다
   function togglePreview() {
-    setMode(mode() === 'preview' ? lastEditMode : 'preview', { focusVisible: true });
+    setMode(mode === 'preview' ? 'write' : 'preview', { focusVisible: true });
   }
-
-  // 나란히 보기에서 양옆으로 한쪽에 얼마씩 넓힐지와, 그만큼 넓히면 지면 밖까지 나가는지(overhang)
-  function measureExtend(parent, base) {
-    const box = parent.getBoundingClientRect();
-    const viewport = document.documentElement.clientWidth;
-    let side = Math.min((SPLIT_MAX_WIDTH - base) / 2, box.left - SPLIT_EDGE_GAP, viewport - box.right - SPLIT_EDGE_GAP);
-    const sheet = el.closest('.doc-container')?.getBoundingClientRect();
-    // 지면 안쪽 여백(편집기 끝에서 지면 끝까지): 양옆 중 좁은 쪽
-    const padding = sheet ? Math.min(box.left - sheet.left, sheet.right - box.right) : 0;
-    if (sheet && side > padding - SPLIT_SHEET_INSET && side < padding + SPLIT_MIN_OVERHANG) {
-      side = padding - SPLIT_SHEET_INSET;
-    }
-    const extend = Math.max(0, Math.floor(side));
-    return { extend, overhang: extend > 0 && (!sheet || extend > padding) };
-  }
-
-  // 나란히 보기에서 양옆으로 한쪽에 얼마씩 넓힐지(--memo-extend), 넓힌 폭으로 나란히 보기를 쓸 수 있는지 정한다.
-  // 편집기는 평소 놓인 칸(부모)을 꽉 채우므로, 지금 보기와 상관없이 부모의 폭과 위치로 잰다.
-  // 지면 옆에 붙여 둔 편집기는 넓히지 않는다 (양옆으로 넓히면 옆의 지면을 덮는다)
-  function layout() {
-    const parent = el.parentElement;
-    if (!parent) return;
-    const base = parent.clientWidth;
-    const { extend, overhang } = docked ? { extend: 0, overhang: false } : measureExtend(parent, base);
-    el.style.setProperty('--memo-extend', `${extend}px`);
-    el.classList.toggle('can-extend', extend > 0);
-    el.classList.toggle('is-overhang', overhang);
-    const nextWide = base + extend * 2 >= SPLIT_MIN_WIDTH;
-    if (nextWide === wide) return;
-    wide = nextWide;
-    applyMode();
-  }
-
-  const resizeObserver = new ResizeObserver(layout);
 
   // ----- 미리보기 -----
 
   async function renderPreview() {
-    if (mode() === 'write') return;
+    if (mode !== 'preview') return;
     const value = input.value;
     if (!value.trim()) {
       const note = document.createElement('p');
@@ -407,30 +355,21 @@ export function createMemoEditor({
       preview.replaceChildren(note);
       return;
     }
-    if (run !== previewRun || mode() === 'write') return; // 그사이 더 나중에 그리기 시작했으면 그대로 둔다
+    if (run !== previewRun || mode !== 'preview') return; // 그사이 더 나중에 그리기 시작했으면 그대로 둔다
     renderMarkdown(preview, value);
-    syncScroll();
   }
 
   function schedulePreview() {
-    if (mode() === 'write') return;
+    if (mode !== 'preview') return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(renderPreview, PREVIEW_DELAY);
   }
 
-  // 나란히 보기에서 작성 칸을 넘긴 만큼 미리보기도 같은 비율로 넘긴다
-  function syncScroll() {
-    if (mode() !== 'split') return;
-    const range = input.scrollHeight - input.clientHeight;
-    const ratio = range > 0 ? input.scrollTop / range : 0;
-    preview.scrollTop = ratio * (preview.scrollHeight - preview.clientHeight);
-  }
-
   // ----- 작성 칸 높이: 글 길이에 맞춰 늘리되 화면 높이의 65%까지만 (넘으면 칸 안에서 넘긴다) -----
-  // 지면 옆에 붙여 둔 편집기는 그 자리의 높이를 채우고, 작성 칸은 남은 높이를 다 쓴다 (memo.css의 .is-docked)
+  // 화면 끝에 붙여 둔 편집기는 그 칸의 높이를 채우고, 작성 칸은 남은 높이를 다 쓴다 (memo.css의 .is-docked)
 
   function autosize() {
-    if (mode() === 'preview') return;
+    if (mode === 'preview') return;
     if (docked) {
       input.style.height = '';
       return;
@@ -596,7 +535,7 @@ export function createMemoEditor({
   // Tab과 Shift+Tab은 언제나 줄 단위로 움직여, Shift+Tab이 방금 누른 Tab을 그대로 되돌린다.
   // 커서가 줄 어디에 있든 줄 맨 앞의 들여쓰기만 바꾸고, 목록 항목이면 그 아래 하위 항목도 함께 옮긴다
   function indentLines(outdent) {
-    if (mode() === 'preview') return;
+    if (mode === 'preview') return;
     const { selectionStart: s, selectionEnd: e, value } = input;
     const lineStart = value.lastIndexOf('\n', s - 1) + 1;
     const endAt = e > s && value[e - 1] === '\n' ? e - 1 : e;
@@ -666,7 +605,7 @@ export function createMemoEditor({
   }
 
   function applyFormat(name) {
-    if (mode() === 'preview') return;
+    if (mode === 'preview') return;
     if (name === 'bold') wrap('**', '**', '굵은 글씨');
     else if (name === 'code') wrap('`', '`', '코드');
     else if (name === 'link') link();
@@ -829,38 +768,29 @@ export function createMemoEditor({
     onInput(input.value);
   });
 
-  input.addEventListener('scroll', syncScroll, { passive: true });
-
-  // 창 폭이 바뀌면 지면은 그대로여도 오른쪽 여백이 달라진다
-  const onWindowResize = () => {
-    layout();
-    autosize();
-  };
-  window.addEventListener('resize', onWindowResize);
+  // 창 높이가 바뀌면 작성 칸이 늘어날 수 있는 높이(화면 높이의 65%)도 달라진다
+  window.addEventListener('resize', autosize);
 
   updateCount();
   updateHint();
 
   return {
     el,
-    // 붙인 뒤에 불러야 폭과 높이를 잴 수 있다
+    // 붙인 뒤에 불러야 높이를 잴 수 있다
     mount() {
-      if (el.parentElement) resizeObserver.observe(el.parentElement);
-      layout();
       applyMode();
     },
-    // 지면 옆(넓은 화면의 오른쪽 여백)에 붙여 둘지. 붙이면 그 자리의 높이를 채우고, 나란히 보기에서도 양옆으로 넓히지 않는다.
+    // 화면 오른쪽 끝(넓은 화면에서 지면 옆)에 붙여 둘지. 붙이면 그 칸의 높이를 채운다.
     // 붙이고 떼는 것은 화면이 CSS로 자리를 옮겨서 한다 (편집기를 다른 곳으로 옮기지 않아 포커스·커서·되돌리기 기록이 그대로 남는다)
     setDocked(value) {
       if (docked === value) return;
       docked = value;
       el.classList.toggle('is-docked', docked);
-      layout();
       autosize();
     },
     // keepSelection: 확인 창에서 '계속 쓰기'로 돌아올 때처럼, 커서를 끝으로 옮기지 않고 쓰던 자리로 돌아간다
     focus({ keepSelection = false } = {}) {
-      if (mode() === 'preview') {
+      if (mode === 'preview') {
         el.querySelector('.memo-mode[aria-pressed="true"]').focus();
         return;
       }
@@ -892,8 +822,7 @@ export function createMemoEditor({
       input.readOnly = value;
     },
     destroy() {
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', onWindowResize);
+      window.removeEventListener('resize', autosize);
       clearTimeout(previewTimer);
     },
   };
