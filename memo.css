@@ -358,7 +358,8 @@
 /* 본문: 남은 높이를 다 쓴다.
    패널은 화면 오른쪽 끝, 페이지 스크롤바 바로 옆에 닿는다. 작성 칸(미리보기)의 스크롤바가 그 옆에 나란히 붙어 어느 쪽이
    무엇을 넘기는지 헷갈리지 않게, 본문 칸을 패널 끝에서 조금 들여 스크롤바를 패널 안쪽에 둔다
-   (글은 오른쪽 안쪽 여백을 그만큼 줄여 패널 끝에서 24px에 그대로 둔다) */
+   (글은 오른쪽 안쪽 여백을 그만큼 줄여 패널 끝에서 24px에 그대로 둔다).
+   끝까지 넘긴 뒤에도 뒤의 답변이 따라 넘어가지 않게 한다 (메모 보기의 .memo-panel-body와 같다) */
 .memo-panes {
   flex: 1;
   min-height: 160px;
@@ -383,6 +384,7 @@
   font-feature-settings: "liga" 0, "calt" 0;
   resize: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .memo-input:focus { outline: none; }
@@ -394,6 +396,7 @@
 .memo-pane-preview {
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .memo-preview { padding: 20px 18px 20px 24px; }
