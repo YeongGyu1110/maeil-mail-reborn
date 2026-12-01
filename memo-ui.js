@@ -1,6 +1,5 @@
 // 질문 화면의 메모 보기와 메모 편집기. 저장·불러오기는 memo-core.js가 하고, 여기서는 화면만 다룬다.
-// - createMemoView: 메모를 마크다운으로 그리고, 길면 접어 두었다가 펼치고 접을 수 있게 한다
-// - createMemoPanel: 넓은 화면의 옆 패널에서 메모를 보여 주는 화면 ('편집'을 누르면 같은 패널이 편집기로 바뀐다)
+// - createMemoPanel: 패널에서 메모를 마크다운으로 보여 주는 화면 ('편집'을 누르면 같은 패널이 편집기로 바뀐다)
 // - createMemoEditor: 작성 / 미리보기, 서식 버튼, 단축키, 목록 이어 쓰기를 갖춘 편집기
 import { MEMO_MAX, loadMarkdown, renderMarkdown, readStore, writeStore } from './memo-core.js';
 import { joinParts } from './memo-merge.js';
@@ -15,7 +14,6 @@ const isPreviewToggle = (e) => isShortcut(e, 'p', { shift: true });
 const isToolbarKey = (e) => e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'F10' || e.code === 'F10');
 
 const icon = (body, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const CHEVRON = icon('<polyline points="6 9 12 15 18 9"></polyline>', 15);
 
 // 마크다운을 그린다. 파서를 받지 못하면 원문을 줄바꿈 그대로 보여준다
 async function paint(container, text) {
@@ -30,114 +28,9 @@ async function paint(container, text) {
   }
 }
 
-// ---------- 메모 보기 ----------
-
-const COLLAPSED_HEIGHT = 300; // 접었을 때 보이는 높이
-const COLLAPSE_OVER = 440; // 이보다 길 때만 접는다 (몇 줄 더 보자고 펼치게 하지 않도록)
-const LINE_HEIGHT = 27; // 메모 본문 한 줄 높이 (남은 분량을 '약 n줄'로 알려줄 때 쓴다)
-
-export function createMemoView(text, { id }) {
-  const el = document.createElement('div');
-  el.className = 'memo-view';
-  el.style.setProperty('--memo-collapsed', `${COLLAPSED_HEIGHT}px`);
-  el.innerHTML = `
-    <div class="memo-view-content memo-md" id="memo-content-${id}"></div>
-    <div class="memo-view-more" hidden>
-      <button type="button" class="memo-view-toggle" aria-expanded="false" aria-controls="memo-content-${id}">
-        <span class="memo-view-toggle-label">전체 보기</span>
-        <span class="memo-view-toggle-sub"></span>
-        ${CHEVRON}
-      </button>
-    </div>`;
-  const content = el.querySelector('.memo-view-content');
-  const more = el.querySelector('.memo-view-more');
-  const toggle = el.querySelector('.memo-view-toggle');
-  const label = toggle.querySelector('.memo-view-toggle-label');
-  const sub = toggle.querySelector('.memo-view-toggle-sub');
-
-  let expanded = false;
-  let animating = false;
-  let cleanup = 0;
-
-  // 길이를 재서 접을지 정한다. 폭이 바뀌거나 이미지가 늦게 들어와 높이가 바뀌면 다시 잰다
-  function measure() {
-    if (animating) return;
-    const full = content.scrollHeight;
-    const collapsible = full > COLLAPSE_OVER;
-    more.hidden = !collapsible;
-    el.classList.toggle('is-collapsed', collapsible && !expanded);
-    const hiddenLines = Math.max(1, Math.round((full - COLLAPSED_HEIGHT) / LINE_HEIGHT));
-    sub.textContent = expanded ? '' : `약 ${hiddenLines}줄 더`;
-    sub.hidden = expanded;
-  }
-
-  // max-height를 from에서 to로 옮기며 펼치거나 접는다. switchClass는 시작 높이를 고정한 뒤에 접힘 표시를 바꾼다
-  function animate(from, to, switchClass) {
-    clearTimeout(cleanup);
-    animating = true;
-    content.style.maxHeight = `${from}px`;
-    switchClass();
-    content.getBoundingClientRect(); // 시작 높이를 먼저 그리게 한다
-    el.classList.add('is-animating');
-    content.style.maxHeight = `${to}px`;
-    const finish = () => {
-      clearTimeout(cleanup);
-      content.removeEventListener('transitionend', finish);
-      el.classList.remove('is-animating');
-      content.style.maxHeight = '';
-      animating = false;
-      measure();
-    };
-    content.addEventListener('transitionend', finish);
-    cleanup = setTimeout(finish, 450); // 움직임을 줄인 환경 등에서 transitionend가 오지 않을 때
-  }
-
-  function setExpanded(next, { instant = false } = {}) {
-    if (next === expanded) return;
-    expanded = next;
-    toggle.setAttribute('aria-expanded', String(expanded));
-    label.textContent = expanded ? '접기' : '전체 보기';
-    const switchClass = () => el.classList.toggle('is-collapsed', !expanded);
-
-    if (expanded) {
-      if (instant) switchClass();
-      else animate(COLLAPSED_HEIGHT, content.scrollHeight, switchClass);
-    } else {
-      // 접으면 메모가 위로 줄어들어, 읽던 자리가 화면 밖으로 밀려나지 않게 메모 머리를 화면 안으로 데려온다
-      const navBottom = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-height')) || 52) + 16;
-      const top = el.getBoundingClientRect().top;
-      if (top < navBottom) window.scrollBy({ top: top - navBottom, behavior: 'instant' });
-      if (instant) switchClass();
-      else animate(content.scrollHeight, COLLAPSED_HEIGHT, switchClass);
-    }
-    measure();
-  }
-
-  toggle.addEventListener('click', () => setExpanded(!expanded));
-
-  // 접힌 부분의 링크로 키보드 포커스가 들어가면 펼쳐서 보이게 한다
-  content.addEventListener('focusin', () => {
-    if (!expanded && el.classList.contains('is-collapsed')) setExpanded(true, { instant: true });
-  });
-
-  const observer = new ResizeObserver(() => measure());
-  observer.observe(content);
-
-  const ready = paint(content, text).then(measure);
-
-  return {
-    el,
-    ready,
-    expand: () => setExpanded(true, { instant: true }),
-    destroy() {
-      observer.disconnect();
-      clearTimeout(cleanup);
-    },
-  };
-}
-
-// ---------- 옆 패널의 메모 보기 ----------
-// 넓은 화면에서는 메모를 본문 아래가 아니라 옆 패널에서 본다. 답변을 읽으면서 내 정리를 나란히 볼 수 있다.
+// ---------- 패널의 메모 보기 ----------
+// 메모는 본문 아래가 아니라 패널(넓으면 옆, 좁으면 아래, 휴대폰은 전체 화면)에서 본다. 옆·아래 패널에서는 답변을 읽으면서
+// 내 정리를 나란히 볼 수 있다.
 // 편집기 패널(setDocked)과 같은 머리를 쓰고, '편집'을 누르면 화면이 같은 패널을 편집기로 바꾼다. 저장하면 다시 이 화면이 된다.
 // 머리(제목, 편집, 닫기) · 메모 전체(접지 않고 패널 안에서 넘긴다) · 꼬리(저장 시각 등, 화면이 그려 넘긴다)
 
@@ -247,7 +140,7 @@ export function createMemoEditor({
   hasMemo = false, // 저장된 메모가 있는지 (비우면 지워진다고 알린다)
   commitNote = '',
   ariaLabel = '메모',
-  title = '메모', // 옆 패널로 열 때(setDocked) 머리에 보이는 제목과 그 옆의 작은 글 (메모 자리에서는 자리의 제목이 대신한다)
+  title = '메모', // 패널로 열 때(setDocked) 머리에 보이는 제목과 그 옆의 작은 글
   subtitle = '',
   onInput = () => {},
   onSave = () => {}, // 저장 버튼은 onSave(), Ctrl+Enter는 onSave({ shortcut: true })로 부른다
@@ -380,7 +273,7 @@ export function createMemoEditor({
   let pendingDraftSave = false; // 한글 조합 중에 누른 Ctrl+S
   let pendingPreviewToggle = false; // 한글 조합 중에 누른 Ctrl+Shift+P
   let savedMemo = hasMemo; // 저장된 메모가 있는지 (비우고 저장하면 지워진다고 알린다)
-  let docked = false; // 화면 오른쪽 끝에 붙여 두었는지 (setDocked)
+  let docked = false; // 화면에 고정한 패널에 두었는지 (setDocked)
 
   // ----- 보기 전환 -----
 
@@ -860,7 +753,7 @@ export function createMemoEditor({
     mount() {
       applyMode();
     },
-    // 화면 오른쪽 끝(넓은 화면에서 지면 옆)에 붙여 둘지. 붙이면 그 칸의 높이를 채운다.
+    // 화면에 고정한 패널(질문 화면의 옆·아래·전체 화면)에 둘지. 두면 그 칸의 높이를 채운다.
     // 붙이고 떼는 것은 화면이 CSS로 자리를 옮겨서 한다 (편집기를 다른 곳으로 옮기지 않아 포커스·커서·되돌리기 기록이 그대로 남는다)
     setDocked(value) {
       if (docked === value) return;

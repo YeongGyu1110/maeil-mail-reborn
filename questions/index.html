@@ -407,18 +407,39 @@
       color: var(--text-muted);
     }
 
-    /* ---------- 넓은 화면에서 메모를 쓸 때: 편집기를 화면 오른쪽 옆 패널로 연다 ----------
-       메모 자리(본문 아래)에서 열면 답변을 보려고 올라가는 동안 쓰던 메모가 화면 밖으로 사라진다.
-       그래서 편집기는 상단 바 아래부터 화면 아래 끝까지 오른쪽에 고정한 패널(종이가 아니라 앱의 옆 칸)로 연다.
-       패널은 화면 끝에 붙으니 사방이 같은 띄움을 가진 종이처럼 꾸미지 않고, 왼쪽 구분선 하나로만 나눈다.
+    /* ---------- 메모 패널: 메모는 본문 아래가 아니라 화면에 고정한 패널에서 보고 쓴다 ----------
+       메모 자리(본문 아래)에서 쓰면 답변을 보려고 올라가는 동안 쓰던 메모가 화면 밖으로 사라진다.
+       그래서 메모(메모 보기, 편집기, 겹친 곳 고르기)는 화면에 고정한 패널(종이가 아니라 앱의 칸)에 두고, 메모 자리에는 한 줄만 남긴다.
+       패널은 화면 크기에 따라 세 자리 중 하나에 놓인다 (질문 화면 스크립트의 deskMode가 고른다).
+       - 옆(.is-memo-side): 넓은 화면. 상단 바 아래부터 화면 아래 끝까지 오른쪽에 둔다. 답변을 읽으며 나란히 쓴다
+       - 아래(.is-memo-bottom): 폭은 좁아도 높이가 넉넉한 화면(태블릿, 반쪽 창). 화면 아래쪽 절반쯤에 둔다. 위에서 답변을 넘겨 읽으며 쓴다
+       - 전체 화면(.is-memo-full): 휴대폰이나 낮은 창. 답변과 메모를 함께 둘 자리가 없어(쓸 때는 화면 키보드가 절반을 가린다) 본문을 덮는다
+       패널은 화면 끝에 붙으니 사방이 같은 띄움을 가진 종이처럼 꾸미지 않고, 본문 쪽 구분선 하나로만 나눈다 */
+    .is-memo-docked .memo-desk {
+      position: fixed;
+      z-index: 10;
+      background: var(--bg-paper);
+      animation: memo-desk-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
 
+    /* 열 때 화면 끝에서 밀고 들어온다: 아래·전체 화면 패널은 아래에서, 옆 패널은 오른쪽에서
+       (옆 패널을 열고 닫을 때는 지면도 질문 화면 스크립트가 같은 시간에 옆으로 옮긴다) */
+    @keyframes memo-desk-up {
+      from { transform: translateY(100%); }
+    }
+
+    @keyframes memo-desk-in {
+      from { transform: translateX(100%); }
+    }
+
+    /* ----- 옆 패널 -----
        지면과 패널 사이(--memo-desk-gap)는 좁게 고정하고, 남는 자리는 지면 왼쪽 여백으로 보낸다. 사이가 왼쪽 여백보다 확실히 좁아야
        답변과 그 메모가 한 묶음으로 읽힌다. 두 간격이 같으면 지면이 창 끝과 메모 사이에 따로 떠 보이고, 숫자가 같아도
        밝은 두 면 사이에 갇힌 사이가 창 밖으로 열린 왼쪽 여백보다 좁아 보여 '같게 하려다 어긋난' 것처럼 읽힌다.
        사이를 넓혀 두 간격을 어중간하게 맞추면(예: 2:1) 가운데 두려다 어긋난 것처럼 보이므로, 사이는 넓은 화면에서도 늘리지 않는다.
        지면은 편집기를 열기 전 자리(화면 가운데)에서 패널에 자리를 내줄 만큼만 왼쪽으로 비킨다. 아주 넓은 화면에서는 아예 움직이지
        않고, 그때만 사이가 넓어진다. 좁은 화면에서 왼쪽 여백이 가장 작아진 뒤에는 지면이 줄어든다.
-       붙이는 화면 크기는 질문 화면 스크립트의 DESK_QUERY가 정한다 (그보다 좁거나 낮으면 메모 자리에서 연다) */
+       옆에 두는 화면 크기는 질문 화면 스크립트의 SIDE_QUERY가 정한다 */
     .page-wrapper {
       --memo-desk-gap: 32px;
       --memo-desk-edge: 56px; /* 지면 왼쪽 여백의 가장 작은 값 */
@@ -429,7 +450,7 @@
 
     /* 오른쪽 안쪽 여백에 패널과 사이 자리를 두고, 왼쪽 안쪽 여백으로 지면을 놓는다.
        왼쪽 여백은 패널에 자리를 내주고 남은 만큼이되, 열기 전 자리((100% - 780px) / 2)보다 오른쪽으로 가지 않는다 */
-    .page-wrapper.is-memo-docked {
+    .page-wrapper.is-memo-side {
       max-width: none;
       margin-inline: 0;
       padding: 0 calc(var(--memo-desk-gap) + var(--memo-desk-width)) 0
@@ -437,24 +458,58 @@
     }
 
     /* 지면이 열기 전 자리에 머물 만큼 넓으면 남는 폭은 사이로 간다 (지면은 제 폭을 넘지 않는다) */
-    .is-memo-docked .doc-container { max-width: 780px; }
+    .is-memo-side .doc-container { max-width: 780px; }
 
-    .is-memo-docked .memo-desk {
-      position: fixed;
+    .is-memo-side .memo-desk {
       top: var(--nav-height);
       right: 0;
       bottom: 0;
-      z-index: 10;
       width: var(--memo-desk-width);
       border-left: 1px solid var(--rule);
-      background: var(--bg-paper);
-      animation: memo-desk-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+      animation-name: memo-desk-in;
     }
 
-    /* 열 때 화면 끝에서 밀고 들어온다 (지면은 질문 화면 스크립트가 같은 시간에 옆으로 옮긴다) */
-    @keyframes memo-desk-in {
-      from { transform: translateX(100%); }
+    /* ----- 아래 패널 -----
+       본문이 패널 밑으로 지나가므로 위쪽 그림자로 떠 있는 칸임을 드러낸다.
+       화면 키보드가 열리면 패널을 키보드 위로 올린다 (--memo-desk-keyboard, 질문 화면 스크립트의 fitDeskToViewport) */
+    .page-wrapper {
+      --memo-desk-height: clamp(340px, 48vh, 560px);
+      --memo-desk-lift: 0 -1px 2px rgba(20, 23, 26, 0.04), 0 -8px 24px rgba(20, 23, 26, 0.07);
     }
+
+    [data-theme="dark"] .page-wrapper { --memo-desk-lift: 0 -8px 24px rgba(0, 0, 0, 0.45); }
+
+    /* 본문 끝까지 넘겨 패널 위에서 읽을 수 있게 지면 아래에 패널 높이만큼 자리를 둔다 */
+    .page-wrapper.is-memo-bottom { margin-bottom: calc(var(--memo-desk-height) + 24px); }
+
+    .is-memo-bottom .memo-desk {
+      left: 0;
+      right: 0;
+      bottom: var(--memo-desk-keyboard, 0px);
+      height: var(--memo-desk-height);
+      max-height: calc(100% - var(--nav-height) - var(--memo-desk-keyboard, 0px));
+      border-top: 1px solid var(--rule);
+      box-shadow: var(--memo-desk-lift);
+    }
+
+    /* 아래·전체 화면 패널은 화면 폭을 다 쓰므로, 안쪽은 지면 폭에 맞춰 가운데에 둔다 (줄이 너무 길어지지 않게) */
+    .is-memo-bottom .memo-desk > *,
+    .is-memo-full .memo-desk > * {
+      width: min(780px, 100%);
+      margin-inline: auto;
+    }
+
+    /* ----- 전체 화면 패널 -----
+       상단 바까지 덮고, 뒤의 문서는 넘어가지 않게 묶는다. 화면 키보드가 열리면 보이는 영역(visualViewport)에 맞춘다 */
+    .is-memo-full .memo-desk {
+      top: var(--memo-desk-pan, 0px);
+      right: 0;
+      bottom: var(--memo-desk-keyboard, 0px);
+      left: 0;
+      z-index: 110;
+    }
+
+    html:has(.page-wrapper.is-memo-full) { overflow: hidden; }
 
     /* 겹친 곳 고르기도 같은 패널에서 연다: 패널 높이를 채우고, 메모 전체 상자가 남은 높이를 쓴다 */
     .is-memo-docked .memo-desk .memo-conflict {
@@ -470,7 +525,7 @@
       max-height: none;
     }
 
-    /* 편집기를 옆에 붙인 동안 메모 자리에 남기는 한 줄 (메모 자리에서 열 때는 숨긴다) */
+    /* 패널에서 편집기로 쓰는 동안 메모 자리에 남기는 한 줄 */
     .memo-desk-note {
       display: flex;
       flex-wrap: wrap;
@@ -579,7 +634,9 @@
       body { background: #ffffff; }
       .top-nav, .star-toggle, .doc-status, .study, .doc-pagination, .code-copy-btn, .toast { display: none !important; }
       .page-wrapper,
-      .page-wrapper.is-memo-docked { max-width: none; margin: 0; padding: 0; }
+      .page-wrapper.is-memo-side,
+      .page-wrapper.is-memo-bottom { max-width: none; margin: 0; padding: 0; }
+      html:has(.page-wrapper.is-memo-full) { overflow: visible; } /* 전체 화면 패널을 연 채로 인쇄해도 문서가 잘리지 않게 */
       .doc-container { box-shadow: none; padding: 0; }
       #content pre { white-space: pre-wrap; }
     }
@@ -691,7 +748,7 @@
         <div id="memo" class="study-block">
           <div class="study-block-head">
             <h3 class="study-block-title">내 메모</h3>
-            <!-- 좁은 화면: 메모가 있으면 '편집'. 넓은 화면: 메모가 있으면 '메모 보기'(옆 패널), 없으면 '메모 쓰기' (renderMemo) -->
+            <!-- 메모가 있으면 패널에 여는 '메모 보기', 없으면 '메모 쓰기' (renderMemo) -->
             <button type="button" id="memo-edit" class="btn btn-sm btn-soft" hidden>
               <svg id="memo-edit-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 20h9"></path>
@@ -701,13 +758,13 @@
                 <rect x="3" y="3" width="18" height="18" rx="2"></rect>
                 <path d="M15 3v18"></path>
               </svg>
-              <span id="memo-edit-label">편집</span>
+              <span id="memo-edit-label">메모 쓰기</span>
             </button>
           </div>
           <div id="memo-body">
             <p class="memo-loading">메모를 불러오는 중…</p>
           </div>
-          <!-- 메모 편집기(와 겹친 곳 고르기, 넓은 화면의 메모 보기)를 여는 자리. 넓은 화면에서는 화면 오른쪽 끝에 붙는다 (.is-memo-docked) -->
+          <!-- 메모 패널(메모 보기, 편집기, 겹친 곳 고르기)을 여는 자리. 화면 크기에 따라 옆·아래·전체 화면에 고정한다 (.is-memo-side 등) -->
           <div id="memo-desk" class="memo-desk" hidden></div>
         </div>
       </section>
@@ -921,7 +978,7 @@
       isUncommitted, canCommitMemo, willCommitMemo, getGithubToken, memoCommitNote, saveMemo, normalizeMemo, MEMO_MAX,
       draftOf, saveDraft, deleteDraft, fetchLatest, moveOldDrafts,
     } from '../memo-core.js';
-    import { createMemoView, createMemoPanel, createMemoEditor, createConflictView, MOD } from '../memo-ui.js';
+    import { createMemoPanel, createMemoEditor, createConflictView, MOD } from '../memo-ui.js';
     import { mergeMemo } from '../memo-merge.js';
 
     // 가져오기가 모두 성공해 이 모듈이 실행되기 시작했다는 표시 (../module-guard.js가 본다)
@@ -955,9 +1012,8 @@
 
     let question = null; // { id, title }
     let ready = false; // 학습 기록을 처음 그렸는지
-    let view = null; // 메모 보기 (createMemoView)
     let editor = null; // 메모 편집기 (createMemoEditor)
-    let memoPanel = null; // 넓은 화면의 옆 패널에서 메모를 보여 주는 화면 (createMemoPanel). 편집기와 같은 패널 자리(#memo-desk)를 쓴다
+    let memoPanel = null; // 패널에서 메모를 보여 주는 화면 (createMemoPanel). 편집기와 같은 패널 자리(#memo-desk)를 쓴다
     let saving = false;
     // 편집 세션: 편집기에 연 글이 어디서 왔는지. 저장 직전에 다른 곳에서 바뀌었는지 비교하는 기준이다
     //   base: 이 초안을 시작할 때의 메모 (그사이 메모가 바뀌었는지 볼 때)
@@ -1091,7 +1147,7 @@
       els.statusLevel.textContent = LEVEL_LABELS[level];
       els.statusLevel.hidden = level === 'new';
       els.statusMemo.hidden = !item().memo && !draftOf(question.id);
-      els.statusMemo.title = DESK_QUERY.matches && item().memo ? '내 메모 열기' : '내 메모로 이동';
+      els.statusMemo.title = item().memo ? '내 메모 열기' : '내 메모로 이동';
       els.docStatus.hidden = els.statusLevel.hidden && els.statusMemo.hidden;
     }
 
@@ -1140,30 +1196,16 @@
       return box;
     }
 
-    const MEMO_GUIDE = '핵심을 한 문장으로, 헷갈렸던 점과 나만의 예시까지 내 언어로 정리해 보세요';
-
-    // 메모가 없으면 빈 글쓰기 칸처럼 보이는 버튼 하나를 둔다. 누르면 같은 자리에 같은 테두리의 편집기가 열린다.
-    // 넓은 화면에서는 편집기가 옆 패널에서 열리므로, 이 자리에서 바로 쓸 것처럼 보이는 빈 칸을 두지 않는다.
-    // 안내 한 줄만 남기고, 쓰기는 메모가 있을 때의 '편집'과 같은 자리(제목 옆)의 '메모 쓰기' 버튼이 맡는다 (renderMemo)
+    // 메모가 없으면 무엇을 쓰면 좋을지 안내 한 줄만 둔다. 쓰기는 제목 옆 '메모 쓰기' 버튼이 맡는다 (renderMemo).
+    // 편집기는 패널에서 열리므로, 이 자리에서 바로 쓸 것처럼 보이는 빈 글쓰기 칸을 두지 않는다
     function emptyMemo() {
-      if (DESK_QUERY.matches) {
-        const note = document.createElement('p');
-        note.className = 'memo-empty-note';
-        note.textContent = `${MEMO_GUIDE}.`;
-        return note;
-      }
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'memo-empty';
-      button.dataset.action = 'memo-write';
-      button.setAttribute('aria-label', '메모 쓰기');
-      button.innerHTML = `
-        <span class="memo-empty-text">${MEMO_GUIDE}</span>
-        <span class="memo-empty-hint">마크다운으로 쓸 수 있어요</span>`;
-      return button;
+      const note = document.createElement('p');
+      note.className = 'memo-empty-note';
+      note.textContent = '핵심을 한 문장으로, 헷갈렸던 점과 나만의 예시까지 내 언어로 정리해 보세요.';
+      return note;
     }
 
-    // 메모 아래 한 줄: 저장 시각, GitHub 상태 (좁은 화면의 메모 아래, 넓은 화면의 메모 자리 한 줄과 옆 패널의 꼬리에 쓴다)
+    // 저장 시각, GitHub 상태 (메모 자리의 한 줄과 패널의 메모 보기 꼬리에 쓴다)
     function memoFoot(memoAt) {
       const foot = document.createElement('div');
       foot.className = 'memo-foot';
@@ -1189,7 +1231,7 @@
       return foot;
     }
 
-    // 넓은 화면에서 메모가 있을 때 메모 자리에 남기는 한 줄. 메모는 옆 패널에서 본다 (제목 옆 '메모 보기')
+    // 메모가 있을 때 메모 자리에 남기는 한 줄. 메모는 패널에서 본다 (제목 옆 '메모 보기')
     function memoEntry() {
       const line = memoFoot(item().memoAt);
       line.classList.add('memo-entry');
@@ -1200,39 +1242,26 @@
       return line;
     }
 
-    // 메모 자리를 그린다. 좁은 화면은 메모를 여기에 그대로 보여 준다.
-    // 넓은 화면은 메모를 옆 패널(memoPanel)에서 보여 주고, 여기에는 한 줄(memoEntry, 메모가 없으면 안내 한 줄)만 남긴다
-    function renderMemo({ fresh = false } = {}) {
-      view?.destroy();
-      view = null;
-      const wide = DESK_QUERY.matches;
+    // 메모 자리를 그린다. 메모는 패널(memoPanel)에서 보여 주고, 여기에는 초안 알림과 한 줄(memoEntry, 메모가 없으면 안내 한 줄)만 남긴다
+    function renderMemo() {
       const memo = item().memo || '';
-      const nodes = [];
       const draft = draftOf(question.id);
+      const nodes = [];
       if (draft) nodes.push(draftNotice(draft));
-      if (memo && wide) {
-        nodes.push(memoEntry());
-      } else if (memo) {
-        view = createMemoView(memo, { id: question.id });
-        if (fresh) view.el.classList.add('is-fresh');
-        nodes.push(view.el, memoFoot(item().memoAt));
-      } else if (!draft) {
-        nodes.push(emptyMemo());
-      }
+      if (memo) nodes.push(memoEntry());
+      else if (!draft) nodes.push(emptyMemo());
       els.memoBody.replaceChildren(...nodes);
-      // 제목 옆 버튼. 좁은 화면: 메모가 있으면 '편집' (없으면 빈 글쓰기 칸이 맡는다).
-      // 넓은 화면: 메모가 있으면 옆 패널에 여는 '메모 보기', 없으면 '메모 쓰기'.
-      // 초안이 있으면 초안 알림의 '이어 쓰기'로 쓴다 (쓰는 버튼을 두 번 두지 않는다. '메모 보기'는 쓰는 버튼이 아니라 남긴다)
-      const viewButton = wide && Boolean(memo);
-      els.memoEditLabel.textContent = viewButton ? '메모 보기' : memo ? '편집' : '메모 쓰기';
+      // 제목 옆 버튼: 메모가 있으면 패널에 여는 '메모 보기', 없으면 '메모 쓰기'.
+      // 메모 없이 초안만 있으면 초안 알림의 '이어 쓰기'로 쓴다 (쓰는 버튼을 두 번 두지 않는다. '메모 보기'는 쓰는 버튼이 아니라 남긴다)
+      els.memoEditLabel.textContent = memo ? '메모 보기' : '메모 쓰기';
       // svg에는 hidden 프로퍼티가 없어 속성을 직접 바꾼다
-      els.memoEditIcon.toggleAttribute('hidden', viewButton);
-      els.memoViewIcon.toggleAttribute('hidden', !viewButton);
-      els.memoEdit.hidden = !viewButton && (Boolean(draft) || (!memo && !wide));
+      els.memoEditIcon.toggleAttribute('hidden', Boolean(memo));
+      els.memoViewIcon.toggleAttribute('hidden', !memo);
+      els.memoEdit.hidden = !memo && Boolean(draft);
       renderMemoPanel();
     }
 
-    // 옆 패널의 메모 보기를 지금 기록에 맞춘다 (다른 곳에서 바뀐 메모도 따라간다). 다른 곳에서 메모를 지웠으면 닫는다
+    // 패널의 메모 보기를 지금 기록에 맞춘다 (다른 곳에서 바뀐 메모도 따라간다). 다른 곳에서 메모를 지웠으면 닫는다
     function renderMemoPanel() {
       if (!memoPanel) return;
       const memo = item().memo || '';
@@ -1277,35 +1306,47 @@
       else editor.setDraftState(unsaved ? '저장하지 않은 변경 있음' : '');
     }
 
-    // 편집기를 둘 자리. 넓은 화면에서는 화면 오른쪽 옆 패널로 열어, 답변을 위아래로 넘겨 읽으면서도 쓰던 메모가 계속 보이게 한다.
-    // 좁은 화면(옆에 자리가 없다)이나 낮은 창(패널이 작성 칸을 둘 높이가 모자라 저장 버튼이 화면 밖으로 나간다)에서는
-    // 전처럼 메모 자리에서 연다. 폭은 위 스타일의 .is-memo-docked와 맞춘다 (패널이 가장 좁은 460px일 때 지면이 너무 좁아지지 않는 폭)
-    const DESK_QUERY = window.matchMedia('(min-width: 1200px) and (min-height: 560px)');
+    // 메모 패널을 둘 자리 (위 스타일의 '메모 패널'). 넓으면 옆, 폭은 좁아도 높이가 넉넉하면 아래, 그 밖(휴대폰, 낮은 창)은 전체 화면.
+    // 옆: 패널이 가장 좁은 460px일 때도 지면이 너무 좁아지지 않는 폭과, 패널이 작성 칸을 둘 높이 (스타일의 .is-memo-side와 맞춘다)
+    // 아래: 패널(가장 낮을 때 340px) 위에 본문을 몇 줄이라도 읽을 자리가 남는 높이와, 서식 버튼이 한 줄에 들어가는 폭
+    //   (640px 이하는 memo.css가 휴대폰으로 보고 서식 버튼을 둘째 줄로 내린다)
+    const SIDE_QUERY = window.matchMedia('(min-width: 1200px) and (min-height: 560px)');
+    const BOTTOM_QUERY = window.matchMedia('(min-width: 641px) and (min-height: 700px)');
+    const DESK_MODES = ['side', 'bottom', 'full'];
+    const deskMode = () => (SIDE_QUERY.matches ? 'side' : BOTTOM_QUERY.matches ? 'bottom' : 'full');
     const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
     const DESK_MOTION = { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }; // 패널이 밀고 들어오는 움직임(.memo-desk)과 맞춘다
     let sheetSlide = null; // 지면이 미끄러지는 중인 움직임 (slideSheet)
 
-    // 편집기를 열고 닫을 때, 창 크기가 붙이는 크기를 넘나들 때 부른다. 편집기는 #memo-desk에 그대로 두고 CSS로 자리만 바꾼다
-    // (다시 만들거나 옮기지 않으므로 쓰던 글·커서·되돌리기 기록이 그대로 남는다).
-    // animate: 열고 닫을 때는 지면이 새 자리로 건너뛰지 않고 미끄러져 간다 (창 크기를 바꾸는 중에는 바로 옮긴다).
-    // 메모 보기(memoPanel)도 같은 패널에 놓는다 (메모 보기는 넓은 화면에만 있다).
-    // 배포 직후 캐시에 남은 옛 memo-ui.js(setDocked가 없다)를 받았으면 붙이지 않고 전처럼 연다
-    function placeEditor({ animate = false } = {}) {
-      const docked = DESK_QUERY.matches && Boolean(memoPanel || editor?.setDocked);
-      const moved = docked !== els.page.classList.contains('is-memo-docked');
+    // 패널(편집기, 메모 보기)을 열고 닫을 때, 창 크기가 바뀌어 패널 자리가 달라질 때 부른다. 편집기는 #memo-desk에 그대로 두고
+    // CSS로 자리만 바꾼다 (다시 만들거나 옮기지 않으므로 쓰던 글·커서·되돌리기 기록이 그대로 남는다).
+    // animate: 옆 패널을 열고 닫을 때는 지면이 새 자리로 건너뛰지 않고 미끄러져 간다 (창 크기를 바꾸는 중에는 바로 옮긴다)
+    function placeDesk({ animate = false } = {}) {
+      const mode = editor || memoPanel ? deskMode() : '';
+      // 지면이 옆으로 움직이는 것은 옆 패널을 열고 닫을 때뿐이다 (아래·전체 화면 패널은 지면 위에 놓인다)
+      const moved = (mode === 'side') !== els.page.classList.contains('is-memo-side');
       // 지금 보이는 자리(움직이던 중이면 움직이던 자리)를 재고 나서 하던 움직임을 멈춘다
       const from = moved && animate && !REDUCED_MOTION.matches ? els.sheet.getBoundingClientRect().left : null;
       if (moved) sheetSlide?.cancel();
-      els.page.classList.toggle('is-memo-docked', docked);
-      els.memoDesk.hidden = !editor && !memoPanel;
-      // 옆에 붙인 동안 메모 자리에는 옆에서 쓰고 있다는 한 줄(deskNote)만 남기고, 메모 자리에서 쓸 때는 그 한 줄을 숨긴다
-      els.memoBody.hidden = Boolean(editor) && !docked;
-      editor?.setDocked?.(docked);
+      els.page.classList.toggle('is-memo-docked', Boolean(mode));
+      for (const name of DESK_MODES) els.page.classList.toggle(`is-memo-${name}`, mode === name);
+      els.memoDesk.hidden = !mode;
+      editor?.setDocked(Boolean(mode));
       if (from !== null) slideSheet(from - els.sheet.getBoundingClientRect().left);
-      // 쓰던 중에 창을 좁혀 메모 자리로 돌아오면, 쓰던 편집기가 보이게 그 자리로 간다
-      if (moved && editor && !docked && els.memoDesk.contains(document.activeElement)) {
-        els.memoDesk.scrollIntoView({ block: 'nearest' });
-      }
+      const where = els.memoBody.querySelector('.memo-desk-note-text');
+      if (where) where.textContent = `${{ side: '오른쪽 ', bottom: '아래 ' }[mode] || ''}편집기에서 쓰고 있어요`;
+      fitDeskToViewport();
+    }
+
+    // 화면 키보드(휴대폰·태블릿)가 열리면 보이는 영역(visualViewport)이 줄고, 브라우저가 그 영역을 위아래로 옮기기도 한다.
+    // 아래·전체 화면 패널이 키보드에 가리지 않게 패널의 아래 끝(--memo-desk-keyboard)과 위 끝(--memo-desk-pan)을 보이는 영역에 맞춘다.
+    // 옆 패널(데스크톱)은 쓰지 않는다. 실제 키보드 동작은 기기와 브라우저마다 달라 휴대폰·태블릿에서 확인해야 한다
+    function fitDeskToViewport() {
+      const vv = window.visualViewport;
+      if (!vv || !(els.page.classList.contains('is-memo-bottom') || els.page.classList.contains('is-memo-full'))) return;
+      const below = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      els.page.style.setProperty('--memo-desk-keyboard', `${Math.round(below)}px`);
+      els.page.style.setProperty('--memo-desk-pan', `${Math.round(Math.max(0, vv.offsetTop))}px`);
     }
 
     // 지면을 옛 자리(shift만큼 옆)에서 새 자리로 미끄러뜨린다. transform이 아니라 left로 옮긴다:
@@ -1322,16 +1363,18 @@
       });
     }
 
-    // 편집기를 옆에 붙인 동안 메모 자리에 남기는 한 줄
+    // 패널에서 편집기로 쓰는 동안 메모 자리에 남기는 한 줄. 어디에서 쓰고 있는지(오른쪽, 아래)는 placeDesk가 채운다
     function deskNote() {
       const note = document.createElement('p');
       note.className = 'memo-desk-note';
+      const text = document.createElement('span');
+      text.className = 'memo-desk-note-text';
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'link-btn';
       button.dataset.action = 'desk-focus';
       button.textContent = '편집기로 가기';
-      note.append('오른쪽 편집기에서 쓰고 있어요', button);
+      note.append(text, button);
       return note;
     }
 
@@ -1341,8 +1384,6 @@
         return;
       }
       session = sessionFromRecords();
-      view?.destroy();
-      view = null;
       editor = createMemoEditor({
         text: session.saved,
         hasMemo: Boolean(item().memo),
@@ -1360,46 +1401,42 @@
       memoPanel = null; // 메모 보기에서 '편집'을 눌렀으면 같은 패널이 편집기로 바뀐다 (지면은 움직이지 않는다)
       els.memoDesk.replaceChildren(editor.el);
       els.memoEdit.hidden = true;
-      placeEditor({ animate: true });
+      placeDesk({ animate: true });
       editor.mount();
-      editor.focus();
-      // 옆에 붙인 편집기는 늘 화면 안에 있다. 읽던 자리를 그대로 두도록 넘기지 않는다
-      if (!els.page.classList.contains('is-memo-docked')) editor.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      editor.focus(); // 패널은 화면에 고정돼 늘 보이므로 읽던 자리를 그대로 둔다
       renderDraftState();
       // 이 탭은 기록을 한동안(탭 캐시 10분) 다시 읽지 않아, 다른 기기에서 방금 저장한 초안이나 메모가 아직 없을 수 있다.
       // 편집기를 열면 새로 읽고, 그사이 쓰기 시작하지 않았으면 최신 글로 바꾼다 (renderRecords). 쓰기 시작했으면 저장할 때 합친다
       reloadRecords();
     }
 
-    // 메모 자리에서 편집기를 여는 버튼에 포커스를 둔다: 편집 버튼, 초안이 있으면 '이어 쓰기', 메모가 없으면 메모 쓰기 칸.
-    // 편집기나 누른 버튼이 사라진 뒤에 부른다. 그러지 않으면 포커스가 사라져, 키보드로 쓰는 사람은 페이지 처음부터 다시 찾아와야 한다
+    // 메모 자리에서 패널을 여는 버튼에 포커스를 둔다: 제목 옆 '메모 보기'·'메모 쓰기', 초안만 있으면 '이어 쓰기'.
+    // 패널이나 누른 버튼이 사라진 뒤에 부른다. 그러지 않으면 포커스가 사라져, 키보드로 쓰는 사람은 페이지 처음부터 다시 찾아와야 한다
     function focusMemoEntry() {
-      const target = els.memoEdit.hidden
-        ? els.memoBody.querySelector('[data-action="draft-resume"], .memo-empty')
-        : els.memoEdit;
+      const target = els.memoEdit.hidden ? els.memoBody.querySelector('[data-action="draft-resume"]') : els.memoEdit;
       target?.focus({ preventScroll: true });
     }
 
-    // saved: 메모를 저장해서 닫는다. 옆 패널에서 저장했으면 패널을 닫지 않고 메모 보기로 바꾼다 ('편집'의 짝).
-    // 넓은 화면에서는 메모를 패널에서만 보여 주므로, 저장하고 패널까지 닫으면 방금 저장한 메모가 화면 어디에도 없다.
+    // saved: 메모를 저장해서 닫는다. 패널을 닫지 않고 메모 보기로 바꾼다 ('편집'의 짝).
+    // 메모는 패널에서만 보여 주므로, 저장하고 패널까지 닫으면 방금 저장한 메모가 화면 어디에도 없다.
     // 그 밖(✕, Esc, 메모·초안을 지웠을 때)에는 편집을 그만두며 패널도 닫는다
-    function closeEditor({ fresh = false, saved = false } = {}) {
+    function closeEditor({ saved = false } = {}) {
       closeMenu();
       conflict = null;
       editor?.destroy();
       editor = null;
       session = null;
-      const showSaved = saved && els.page.classList.contains('is-memo-docked') && Boolean(item().memo);
+      const showSaved = saved && Boolean(item().memo);
       if (showSaved) setMemoPanel(); // 편집기(와 겹친 곳 고르기)를 떼고 그 자리에 둔다
       else els.memoDesk.replaceChildren(); // 편집기와 겹친 곳 고르기를 함께 뗀다
-      placeEditor({ animate: true });
-      renderMemo({ fresh });
+      placeDesk({ animate: true });
+      renderMemo();
       renderStatus();
       if (showSaved) memoPanel.focus();
       else focusMemoEntry();
     }
 
-    // 넓은 화면의 옆 패널에 메모 보기를 둔다. 글과 꼬리는 renderMemo가 채운다
+    // 패널에 메모 보기를 둔다. 글과 꼬리는 renderMemo가 채운다
     function setMemoPanel() {
       memoPanel = createMemoPanel({
         title: '내 메모',
@@ -1411,27 +1448,27 @@
     }
 
     // 메모를 연다 (제목 옆 버튼, 제목 아래 '내 메모', 질문 목록의 메모 링크로 들어왔을 때).
-    // 넓은 화면에서 메모가 있으면 옆 패널에 메모 보기를, 그 밖에는 편집기를 연다. 이미 열려 있으면 그리로 간다
+    // 메모가 있으면 패널에 메모 보기를, 없으면 편집기를 연다. 이미 열려 있으면 그리로 간다
     function openMemo() {
-      if (editor || !DESK_QUERY.matches || !item().memo) {
+      if (editor || !item().memo) {
         openEditor();
         return;
       }
       if (!memoPanel) {
         setMemoPanel();
-        placeEditor({ animate: true });
+        placeDesk({ animate: true });
         renderMemoPanel();
       }
       memoPanel.focus();
     }
 
-    // ✕, Esc, 다른 곳에서 메모를 지웠을 때 메모 보기를 닫는다. 지면은 편집기를 닫을 때처럼 제자리로 미끄러져 간다
+    // ✕, Esc, 다른 곳에서 메모를 지웠을 때 메모 보기를 닫는다. 옆 패널이었으면 지면은 편집기를 닫을 때처럼 제자리로 미끄러져 간다
     function closeMemoPanel() {
       if (!memoPanel) return;
       const hadFocus = els.memoDesk.contains(document.activeElement);
       memoPanel = null;
       els.memoDesk.replaceChildren();
-      placeEditor({ animate: true });
+      placeDesk({ animate: true });
       if (hadFocus) focusMemoEntry();
     }
 
@@ -1602,7 +1639,7 @@
       // 초안을 메모로 저장했으니 초안은 지운다 (다른 곳의 초안을 합쳤다면 그 초안도)
       await saveMemo(question.id, editorText(), { title: question.title, dropDraft: hasDraft(), githubToken });
       saving = false;
-      closeEditor({ fresh: true, saved: true });
+      closeEditor({ saved: true });
     }
 
     async function confirmCommit() {
@@ -1930,29 +1967,22 @@
         }
       });
 
-      // 창 크기가 편집기를 옆에 붙이는 크기를 넘나들면 편집기 자리를 바꾼다.
-      // 메모 자리의 모양도 폭에 따라 다르다 (넓으면 한 줄과 제목 옆 '메모 보기'·'메모 쓰기', 좁으면 메모 그대로나 빈 글쓰기 칸).
-      // 메모 보기는 넓은 화면에만 있으므로 좁아지면 닫는다 (읽기만 하는 화면이라 잃는 것이 없고, 메모는 메모 자리에 다시 보인다)
-      DESK_QUERY.addEventListener('change', () => {
-        const hadFocus = !editor && els.memoBlock.contains(document.activeElement);
-        if (memoPanel && !DESK_QUERY.matches) {
-          memoPanel = null;
-          els.memoDesk.replaceChildren();
-        }
-        placeEditor();
-        if (!ready || editor) return;
-        renderMemo();
-        renderStatus();
-        if (hadFocus) focusMemoEntry();
-      });
+      // 창 크기가 바뀌어 패널 자리(옆·아래·전체 화면)가 달라지면 열려 있는 패널을 옮긴다
+      SIDE_QUERY.addEventListener('change', () => placeDesk());
+      BOTTOM_QUERY.addEventListener('change', () => placeDesk());
+
+      // 화면 키보드가 열리고 닫히거나 브라우저가 보이는 영역을 옮기면 아래·전체 화면 패널을 맞춘다
+      window.visualViewport?.addEventListener('resize', fitDeskToViewport);
+      window.visualViewport?.addEventListener('scroll', fitDeskToViewport);
 
       // 제목 아래 상태를 누르면 부드럽게 내려간다 (주소에 #memo 등을 남겨 새로고침해도 그 자리로 온다)
       els.docStatus.addEventListener('click', (e) => {
         const link = e.target.closest('a[href^="#"]');
         if (!link) return;
         e.preventDefault();
-        // 넓은 화면에서 '내 메모'는 아래로 내려가지 않고 옆 패널에 메모를 연다 (읽던 답변 옆에서 본다)
-        if (link === els.statusMemo && DESK_QUERY.matches && item().memo) {
+        // 메모가 있으면 '내 메모'는 아래로 내려가지 않고 패널에 메모를 연다 (읽던 답변 옆에서 본다).
+        // 초안만 있으면 메모 자리로 내려가 초안 알림('이어 쓰기')을 보인다
+        if (link === els.statusMemo && item().memo) {
           openMemo();
           return;
         }
@@ -2002,14 +2032,13 @@
     function scrollToHash() {
       const target = { '#memo': els.memoBlock, '#study': els.study }[location.hash];
       if (!target) return;
-      // 넓은 화면에서는 메모를 보러 온 사람에게 옆 패널에 메모를 열어 준다. 답변을 처음부터 메모와 나란히 보도록,
+      // 메모를 보러 온 사람에게는 패널에 메모를 열어 준다. 답변을 처음부터 메모와 나란히 보도록,
       // 브라우저가 주소의 #memo를 따라 내려가 둔 문서 맨 아래(메모 자리에는 한 줄만 있다) 대신 맨 위로 올린다
-      if (location.hash === '#memo' && DESK_QUERY.matches && item().memo) {
+      if (location.hash === '#memo' && item().memo) {
         window.scrollTo({ top: 0, behavior: 'instant' });
         openMemo();
         return;
       }
-      if (location.hash === '#memo') view?.expand(); // 메모를 보러 왔으니 다 펼쳐 둔다
       requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
     }
 
@@ -2031,7 +2060,6 @@
       if (moved) showToast(`이 브라우저에 남아 있던 쓰던 메모 ${moved}개를 초안으로 옮겼어요.`, 'info', 4000);
       renderRecords();
       bindEvents();
-      await view?.ready;
       scrollToHash();
     }
 
