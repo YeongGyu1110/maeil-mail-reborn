@@ -414,22 +414,12 @@
        - 옆(.is-memo-side): 넓은 화면. 상단 바 아래부터 화면 아래 끝까지 오른쪽에 둔다. 답변을 읽으며 나란히 쓴다
        - 아래(.is-memo-bottom): 폭은 좁아도 높이가 넉넉한 화면(태블릿, 반쪽 창). 화면 아래쪽 절반쯤에 둔다. 위에서 답변을 넘겨 읽으며 쓴다
        - 전체 화면(.is-memo-full): 휴대폰이나 낮은 창. 답변과 메모를 함께 둘 자리가 없어(쓸 때는 화면 키보드가 절반을 가린다) 본문을 덮는다
-       패널은 화면 끝에 붙으니 사방이 같은 띄움을 가진 종이처럼 꾸미지 않고, 본문 쪽 구분선 하나로만 나눈다 */
+       패널은 화면 끝에 붙으니 사방이 같은 띄움을 가진 종이처럼 꾸미지 않고, 본문 쪽 구분선 하나로만 나눈다.
+       열 때는 화면 끝에서 밀고 들어온다 (질문 화면 스크립트의 placeDesk. 창 크기가 바뀌어 자리만 옮길 때는 움직이지 않는다) */
     .is-memo-docked .memo-desk {
       position: fixed;
       z-index: 10;
       background: var(--bg-paper);
-      animation: memo-desk-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-
-    /* 열 때 화면 끝에서 밀고 들어온다: 아래·전체 화면 패널은 아래에서, 옆 패널은 오른쪽에서
-       (옆 패널을 열고 닫을 때는 지면도 질문 화면 스크립트가 같은 시간에 옆으로 옮긴다) */
-    @keyframes memo-desk-up {
-      from { transform: translateY(100%); }
-    }
-
-    @keyframes memo-desk-in {
-      from { transform: translateX(100%); }
     }
 
     /* ----- 옆 패널 -----
@@ -466,7 +456,6 @@
       bottom: 0;
       width: var(--memo-desk-width);
       border-left: 1px solid var(--rule);
-      animation-name: memo-desk-in;
     }
 
     /* ----- 아래 패널 -----
@@ -1305,18 +1294,22 @@
     const DESK_MODES = ['side', 'bottom', 'full'];
     const deskMode = () => (SIDE_QUERY.matches ? 'side' : BOTTOM_QUERY.matches ? 'bottom' : 'full');
     const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const DESK_MOTION = { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }; // 패널이 밀고 들어오는 움직임(.memo-desk)과 맞춘다
+    const DESK_MOTION = { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }; // 패널이 밀고 들어오고 지면이 비키는 움직임
+    const DESK_ENTER = { side: 'translateX(100%)', bottom: 'translateY(100%)', full: 'translateY(100%)' }; // 패널이 들어오는 쪽
     let sheetSlide = null; // 지면이 미끄러지는 중인 움직임 (slideSheet)
 
     // 패널(편집기, 메모 보기)을 열고 닫을 때, 창 크기가 바뀌어 패널 자리가 달라질 때 부른다. 편집기는 #memo-desk에 그대로 두고
     // CSS로 자리만 바꾼다 (다시 만들거나 옮기지 않으므로 쓰던 글·커서·되돌리기 기록이 그대로 남는다).
-    // animate: 옆 패널을 열고 닫을 때는 지면이 새 자리로 건너뛰지 않고 미끄러져 간다 (창 크기를 바꾸는 중에는 바로 옮긴다)
+    // animate: 패널을 열 때는 화면 끝(옆 패널은 오른쪽, 아래·전체 화면 패널은 아래)에서 밀고 들어오고, 옆 패널을 열고 닫을 때는
+    //   지면이 새 자리로 건너뛰지 않고 미끄러져 간다. 창 크기를 바꿔 열려 있던 패널이 자리만 옮길 때는 움직이지 않는다
     function placeDesk({ animate = false } = {}) {
       const mode = editor || memoPanel ? deskMode() : '';
+      const motion = animate && !REDUCED_MOTION.matches;
+      const opening = Boolean(mode) && els.memoDesk.hidden;
       // 지면이 옆으로 움직이는 것은 옆 패널을 열고 닫을 때뿐이다 (아래·전체 화면 패널은 지면 위에 놓인다)
       const moved = (mode === 'side') !== els.page.classList.contains('is-memo-side');
       // 지금 보이는 자리(움직이던 중이면 움직이던 자리)를 재고 나서 하던 움직임을 멈춘다
-      const from = moved && animate && !REDUCED_MOTION.matches ? els.sheet.getBoundingClientRect().left : null;
+      const from = moved && motion ? els.sheet.getBoundingClientRect().left : null;
       if (moved) sheetSlide?.cancel();
       els.page.classList.toggle('is-memo-docked', Boolean(mode));
       for (const name of DESK_MODES) els.page.classList.toggle(`is-memo-${name}`, mode === name);
@@ -1324,6 +1317,7 @@
       // 전체 화면 패널이 덮은 상단 바와 지면은 누르거나 Tab으로 갈 수 없게 하고, 화면 읽기 도구에도 패널만 보이게 한다
       els.nav.inert = mode === 'full';
       els.sheet.inert = mode === 'full';
+      if (opening && motion) els.memoDesk.animate([{ transform: DESK_ENTER[mode] }, { transform: 'none' }], DESK_MOTION);
       if (from !== null) slideSheet(from - els.sheet.getBoundingClientRect().left);
       const where = els.memoBody.querySelector('.memo-desk-note-text');
       if (where) where.textContent = `${{ side: '오른쪽 ', bottom: '아래 ' }[mode] || ''}편집기에서 쓰고 있어요`;
