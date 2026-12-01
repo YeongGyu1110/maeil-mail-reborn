@@ -1936,7 +1936,7 @@
       // 메모 자리(초안 알림, 저장 시각 줄의 '올리기', '편집기로 가기')와 패널(메모 보기 꼬리의 '올리기')의 버튼
       const onMemoAction = (e) => {
         const action = e.target.closest('[data-action]')?.dataset.action;
-        if (action === 'memo-write' || action === 'draft-resume') openEditor();
+        if (action === 'draft-resume') openEditor();
         else if (action === 'memo-recommit') recommit();
         else if (action === 'draft-delete') removeDraft();
         else if (action === 'desk-focus') {
