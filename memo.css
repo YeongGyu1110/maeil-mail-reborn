@@ -254,12 +254,18 @@
 /* 원문을 그대로 보여줄 때 (마크다운 파서를 받지 못했을 때) */
 .memo-panel-content.is-plain { white-space: pre-wrap; }
 
+/* 패널 꼬리: 편집기와 메모 보기가 같은 높이를 쓴다 (보기와 편집을 오가도 아래 선이 그 자리에 있다).
+   49px = 위아래 여백 10px씩 + 작은 버튼(.btn-sm) 28px + 위 선 1px. 메모 보기 꼬리에는 버튼이 없을 때도 있어 높이를 정해 둔다 */
+.memo-editor-foot,
+.memo-panel-foot {
+  min-height: 49px;
+  padding: 10px 12px 10px 24px;
+  border-top: 1px solid var(--rule);
+}
+
 .memo-panel-foot {
   display: flex;
   align-items: center;
-  min-height: 49px; /* 편집기 꼬리와 같은 높이: 보기와 편집을 오가도 아래 선이 그 자리에 있다 */
-  padding: 10px 12px 10px 24px;
-  border-top: 1px solid var(--rule);
 }
 
 .memo-panel-foot .memo-foot { margin: 0; }
@@ -406,15 +412,13 @@
   color: var(--text-muted);
 }
 
-/* 꼬리: 왼쪽은 글자 수와 안내, 오른쪽은 버튼 */
+/* 꼬리: 왼쪽은 글자 수와 안내, 오른쪽은 버튼 (높이·여백은 위의 패널 꼬리) */
 .memo-editor-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding: 10px 12px 10px 24px;
-  border-top: 1px solid var(--rule);
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-muted);
