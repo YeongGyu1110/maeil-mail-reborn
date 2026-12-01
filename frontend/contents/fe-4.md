@@ -14,4 +14,4 @@ tanstack-query에서 `staleTime`과 `gcTime`은 데이터를 캐싱하고 관리
 
 ## 📚 추가 학습 자료를 공유합니다.
 - [[tanstack-query 공식문서] caching example](https://tanstack.com/query/v5/docs/framework/react/guides/caching)
-- [[tanstack-query 공식문서] staleTime property](https://tanstack.com/router/latest/docs/framework/react/api/router/RouteOptionsType#staletime-property)
+- [[tanstack-query 공식문서] staleTime property](https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery)
