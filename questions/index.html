@@ -500,7 +500,8 @@
     }
 
     /* ----- 전체 화면 패널 -----
-       상단 바까지 덮고, 뒤의 문서는 넘어가지 않게 묶는다. 화면 키보드가 열리면 보이는 영역(visualViewport)에 맞춘다 */
+       상단 바까지 덮고, 뒤의 문서는 넘어가지 않게 묶는다. 화면 키보드가 열리면 보이는 영역(visualViewport)에 맞춘다.
+       가려진 상단 바와 지면은 누르거나 Tab으로 갈 수 없게 막는다 (질문 화면 스크립트의 placeDesk가 inert를 건다) */
     .is-memo-full .memo-desk {
       top: var(--memo-desk-pan, 0px);
       right: 0;
@@ -632,7 +633,7 @@
     /* 인쇄: 지면만 남긴다 */
     @media print {
       body { background: #ffffff; }
-      .top-nav, .star-toggle, .doc-status, .study, .doc-pagination, .code-copy-btn, .toast { display: none !important; }
+      .top-nav, .star-toggle, .doc-status, .study, .memo-desk, .doc-pagination, .code-copy-btn, .toast { display: none !important; }
       .page-wrapper,
       .page-wrapper.is-memo-side,
       .page-wrapper.is-memo-bottom { max-width: none; margin: 0; padding: 0; }
@@ -764,8 +765,6 @@
           <div id="memo-body">
             <p class="memo-loading">메모를 불러오는 중…</p>
           </div>
-          <!-- 메모 패널(메모 보기, 편집기, 겹친 곳 고르기)을 여는 자리. 화면 크기에 따라 옆·아래·전체 화면에 고정한다 (.is-memo-side 등) -->
-          <div id="memo-desk" class="memo-desk" hidden></div>
         </div>
       </section>
 
@@ -781,6 +780,10 @@
         </a>
       </nav>
     </article>
+
+    <!-- 메모 패널(메모 보기, 편집기, 겹친 곳 고르기)을 여는 자리. 화면 크기에 따라 옆·아래·전체 화면에 고정한다 (.is-memo-side 등).
+         지면 밖에 두어, 전체 화면일 때 가려진 지면만 inert로 막고 옆 패널을 열 때 지면만 transform으로 옮길 수 있다 -->
+    <div id="memo-desk" class="memo-desk" hidden></div>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -993,6 +996,7 @@
       saveState: document.getElementById('memo-save-state'),
       levelControl: document.getElementById('level-control'),
       levelOptions: [...document.querySelectorAll('#level-control .level-option')],
+      nav: document.querySelector('.top-nav'),
       page: document.querySelector('.page-wrapper'),
       sheet: document.querySelector('.doc-container'),
       memoBlock: document.getElementById('memo'),
@@ -1331,6 +1335,9 @@
       els.page.classList.toggle('is-memo-docked', Boolean(mode));
       for (const name of DESK_MODES) els.page.classList.toggle(`is-memo-${name}`, mode === name);
       els.memoDesk.hidden = !mode;
+      // 전체 화면 패널이 덮은 상단 바와 지면은 누르거나 Tab으로 갈 수 없게 하고, 화면 읽기 도구에도 패널만 보이게 한다
+      els.nav.inert = mode === 'full';
+      els.sheet.inert = mode === 'full';
       editor?.setDocked(Boolean(mode));
       if (from !== null) slideSheet(from - els.sheet.getBoundingClientRect().left);
       const where = els.memoBody.querySelector('.memo-desk-note-text');
@@ -1349,18 +1356,10 @@
       els.page.style.setProperty('--memo-desk-pan', `${Math.round(Math.max(0, vv.offsetTop))}px`);
     }
 
-    // 지면을 옛 자리(shift만큼 옆)에서 새 자리로 미끄러뜨린다. transform이 아니라 left로 옮긴다:
-    // 지면에 transform을 주면 그 안의 고정 패널(#memo-desk)이 화면 대신 지면을 기준으로 놓여 움직이는 동안 지면을 따라간다
+    // 지면을 옛 자리(shift만큼 옆)에서 새 자리로 미끄러뜨린다 (패널은 지면 밖에 있어 함께 움직이지 않는다)
     function slideSheet(shift) {
       if (Math.abs(shift) < 1) return;
-      els.sheet.style.position = 'relative';
-      const slide = els.sheet.animate([{ left: `${shift}px` }, { left: '0px' }], DESK_MOTION);
-      sheetSlide = slide;
-      slide.finished.catch(() => {}).finally(() => {
-        if (sheetSlide !== slide) return; // 그사이 새로 움직이기 시작했다
-        sheetSlide = null;
-        els.sheet.style.removeProperty('position');
-      });
+      sheetSlide = els.sheet.animate([{ transform: `translateX(${shift}px)` }, { transform: 'none' }], DESK_MOTION);
     }
 
     // 패널에서 편집기로 쓰는 동안 메모 자리에 남기는 한 줄. 어디에서 쓰고 있는지(오른쪽, 아래)는 placeDesk가 채운다
@@ -1955,8 +1954,8 @@
       els.star.addEventListener('click', toggleStar);
       els.memoEdit.addEventListener('click', openMemo);
 
-      // 메모 자리와 옆 패널(메모 보기 꼬리의 '올리기')의 버튼
-      els.memoBlock.addEventListener('click', (e) => {
+      // 메모 자리(초안 알림, 저장 시각 줄의 '올리기', '편집기로 가기')와 패널(메모 보기 꼬리의 '올리기')의 버튼
+      const onMemoAction = (e) => {
         const action = e.target.closest('[data-action]')?.dataset.action;
         if (action === 'memo-write' || action === 'draft-resume') openEditor();
         else if (action === 'memo-recommit') recommit();
@@ -1965,7 +1964,9 @@
           if (conflict) conflict.focus();
           else editor?.focus({ keepSelection: true });
         }
-      });
+      };
+      els.memoBlock.addEventListener('click', onMemoAction);
+      els.memoDesk.addEventListener('click', onMemoAction);
 
       // 창 크기가 바뀌어 패널 자리(옆·아래·전체 화면)가 달라지면 열려 있는 패널을 옮긴다
       SIDE_QUERY.addEventListener('change', () => placeDesk());
