@@ -121,7 +121,7 @@
   text-underline-offset: 3px;
 }
 
-/* ---------- 메모가 없을 때: 빈 글쓰기 칸 (칸 전체가 버튼) ----------
+/* ---------- 메모가 없을 때: 빈 글쓰기 칸 (칸 전체가 버튼. 편집기를 메모 자리에서 여는 좁은 화면에서만) ----------
    GitHub 댓글 칸처럼 아직 아무것도 쓰지 않은 입력칸으로 보인다. 누르면 같은 자리에 같은 테두리·글자 크기의 편집기가 열려
    칸이 그대로 살아나는 것처럼 이어진다. 채운 버튼을 두지 않는다: 메모는 본문(답변)보다 앞서 눈길을 끌 이유가 없다 */
 .memo-empty {
@@ -153,6 +153,25 @@
   margin-top: 10px;
   font-size: 12px;
   line-height: 1.5;
+}
+
+/* 넓은 화면의 메모 자리: 메모는 옆 패널에서 보고 쓰므로 여기에는 한 줄만 남긴다. 여는 버튼은 제목 옆에 있다.
+   메모가 없으면 무엇을 쓰면 좋을지(.memo-empty-note, 버튼은 '메모 쓰기'),
+   메모가 있으면 있다는 것과 저장 시각·GitHub 상태(.memo-entry, 버튼은 '메모 보기') */
+.memo-empty-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  word-break: keep-all;
+}
+
+.memo-foot.memo-entry { margin-top: 0; }
+
+.memo-entry-text {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-sub);
 }
 
 /* ---------- 메모와 따로 저장해 둔 초안 알림 ----------
@@ -333,12 +352,16 @@
 
 .memo-editor-head { display: none; }
 
-.memo-editor.is-docked .memo-editor-head {
+/* 옆 패널의 머리는 편집기와 메모 보기(.memo-panel)가 같은 모양으로 쓴다 (보기 ↔ 편집을 오가도 머리가 그대로다) */
+.memo-editor.is-docked .memo-editor-head,
+.memo-panel .memo-editor-head {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 14px 12px 2px 24px;
 }
+
+.memo-editor-title:focus { outline: none; } /* 메모 보기를 열 때 포커스를 옮겨 두는 자리 (누르는 곳이 아니다) */
 
 .memo-editor-title {
   margin: 0;
@@ -396,6 +419,47 @@
 /* 닫기는 머리의 ✕가 맡고, 단축키는 버튼에 마우스를 올리면 보인다 (지워진다는 경고만은 꼬리에 보인다) */
 .memo-editor.is-docked .memo-editor-buttons [data-action="cancel"],
 .memo-editor.is-docked .memo-hint:not(.is-warning) { display: none; }
+
+/* ---------- 옆 패널의 메모 보기 (memo-ui.js createMemoPanel) ----------
+   편집기 패널과 같은 머리·여백을 쓰고, 도구 모음 자리 없이 머리 아래 선으로 메모와 나눈다.
+   메모는 접지 않고 패널 안에서 넘기며, 스크롤바는 편집기처럼 패널 끝에서 조금 들여 페이지 스크롤바와 떨어뜨린다 */
+.memo-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.memo-panel .memo-editor-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.memo-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.memo-panel-body {
+  flex: 1;
+  min-height: 0;
+  margin-right: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.memo-panel-content { padding: 20px 18px 20px 24px; }
+
+.memo-panel-foot {
+  display: flex;
+  align-items: center;
+  min-height: 49px; /* 편집기 꼬리와 같은 높이: 보기와 편집을 오가도 아래 선이 그 자리에 있다 */
+  padding: 10px 12px 10px 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.memo-panel-foot .memo-foot { margin: 0; }
 
 .memo-toolbar {
   display: flex;

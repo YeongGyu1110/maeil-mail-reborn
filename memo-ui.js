@@ -1,5 +1,6 @@
 // 질문 화면의 메모 보기와 메모 편집기. 저장·불러오기는 memo-core.js가 하고, 여기서는 화면만 다룬다.
 // - createMemoView: 메모를 마크다운으로 그리고, 길면 접어 두었다가 펼치고 접을 수 있게 한다
+// - createMemoPanel: 넓은 화면의 옆 패널에서 메모를 보여 주는 화면 ('편집'을 누르면 같은 패널이 편집기로 바뀐다)
 // - createMemoEditor: 작성 / 미리보기, 서식 버튼, 단축키, 목록 이어 쓰기를 갖춘 편집기
 import { MEMO_MAX, loadMarkdown, renderMarkdown, readStore, writeStore } from './memo-core.js';
 import { joinParts } from './memo-merge.js';
@@ -131,6 +132,74 @@ export function createMemoView(text, { id }) {
     destroy() {
       observer.disconnect();
       clearTimeout(cleanup);
+    },
+  };
+}
+
+// ---------- 옆 패널의 메모 보기 ----------
+// 넓은 화면에서는 메모를 본문 아래가 아니라 옆 패널에서 본다. 답변을 읽으면서 내 정리를 나란히 볼 수 있다.
+// 편집기 패널(setDocked)과 같은 머리를 쓰고, '편집'을 누르면 화면이 같은 패널을 편집기로 바꾼다. 저장하면 다시 이 화면이 된다.
+// 머리(제목, 편집, 닫기) · 메모 전체(접지 않고 패널 안에서 넘긴다) · 꼬리(저장 시각 등, 화면이 그려 넘긴다)
+
+let panelCount = 0;
+
+export function createMemoPanel({ title = '메모', subtitle = '', onEdit = () => {}, onClose = () => {} } = {}) {
+  const uid = ++panelCount;
+  const el = document.createElement('section');
+  el.className = 'memo-panel';
+  el.setAttribute('aria-labelledby', `memo-panel-title-${uid}`);
+  el.innerHTML = `
+    <div class="memo-editor-head">
+      <p class="memo-editor-title" id="memo-panel-title-${uid}" tabindex="-1"></p>
+      <span class="memo-editor-sub"></span>
+      <div class="memo-panel-actions">
+        <button type="button" class="btn btn-sm btn-soft" data-action="panel-edit">
+          ${icon('<path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>', 13)}
+          편집
+        </button>
+        <button type="button" class="btn btn-sm btn-icon memo-close-btn" data-action="panel-close" aria-label="닫기" title="닫기 (Esc)">
+          ${icon('<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>')}
+        </button>
+      </div>
+    </div>
+    <div class="memo-panel-body">
+      <div class="memo-panel-content memo-md"></div>
+    </div>
+    <div class="memo-panel-foot"></div>`;
+  const heading = el.querySelector('.memo-editor-title');
+  const content = el.querySelector('.memo-panel-content');
+  const foot = el.querySelector('.memo-panel-foot');
+  heading.textContent = title;
+  el.querySelector('.memo-editor-sub').textContent = subtitle;
+
+  let shown = null; // 지금 그린 글 (같은 글이면 다시 그리지 않는다)
+
+  el.addEventListener('click', (e) => {
+    const action = e.target.closest('[data-action]')?.dataset.action;
+    if (action === 'panel-edit') onEdit();
+    else if (action === 'panel-close') onClose();
+  });
+
+  // 편집기처럼 Esc로 닫는다 (패널 안에 포커스가 있을 때)
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    onClose();
+  });
+
+  return {
+    el,
+    // footNode: 메모 아래 한 줄 (저장 시각, GitHub 상태). 화면이 메모 자리와 같은 것을 만들어 넘긴다
+    update({ text, footNode = null }) {
+      if (text !== shown) {
+        shown = text;
+        paint(content, text);
+      }
+      foot.replaceChildren(...(footNode ? [footNode] : []));
+    },
+    // 패널을 열거나 저장한 뒤 포커스를 둘 곳: 패널 머리. 키보드로 쓰는 사람도 같은 자리에서 이어 간다 (누르는 곳은 아니다)
+    focus() {
+      heading.focus({ preventScroll: true });
     },
   };
 }
