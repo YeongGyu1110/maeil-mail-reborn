@@ -512,20 +512,6 @@
 
     html:has(.page-wrapper.is-memo-full) { overflow: hidden; }
 
-    /* 겹친 곳 고르기도 같은 패널에서 연다: 패널 높이를 채우고, 메모 전체 상자가 남은 높이를 쓴다 */
-    .is-memo-docked .memo-desk .memo-conflict {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      padding: 20px 24px 16px;
-    }
-
-    .is-memo-docked .memo-desk .memo-conflict-file {
-      flex: 1;
-      min-height: 0;
-      max-height: none;
-    }
-
     /* 패널에서 편집기로 쓰는 동안 메모 자리에 남기는 한 줄 */
     .memo-desk-note {
       display: flex;
@@ -1338,7 +1324,6 @@
       // 전체 화면 패널이 덮은 상단 바와 지면은 누르거나 Tab으로 갈 수 없게 하고, 화면 읽기 도구에도 패널만 보이게 한다
       els.nav.inert = mode === 'full';
       els.sheet.inert = mode === 'full';
-      editor?.setDocked(Boolean(mode));
       if (from !== null) slideSheet(from - els.sheet.getBoundingClientRect().left);
       const where = els.memoBody.querySelector('.memo-desk-note-text');
       if (where) where.textContent = `${{ side: '오른쪽 ', bottom: '아래 ' }[mode] || ''}편집기에서 쓰고 있어요`;

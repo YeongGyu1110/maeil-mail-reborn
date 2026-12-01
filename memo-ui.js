@@ -14,6 +14,7 @@ const isPreviewToggle = (e) => isShortcut(e, 'p', { shift: true });
 const isToolbarKey = (e) => e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'F10' || e.code === 'F10');
 
 const icon = (body, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const CLOSE_ICON = icon('<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>'); // 패널 머리의 닫기 (메모 보기, 편집기)
 
 // 마크다운을 그린다. 파서를 받지 못하면 원문을 줄바꿈 그대로 보여준다
 async function paint(container, text) {
@@ -31,7 +32,7 @@ async function paint(container, text) {
 // ---------- 패널의 메모 보기 ----------
 // 메모는 본문 아래가 아니라 패널(넓으면 옆, 좁으면 아래, 휴대폰은 전체 화면)에서 본다. 옆·아래 패널에서는 답변을 읽으면서
 // 내 정리를 나란히 볼 수 있다.
-// 편집기 패널(setDocked)과 같은 머리를 쓰고, '편집'을 누르면 화면이 같은 패널을 편집기로 바꾼다. 저장하면 다시 이 화면이 된다.
+// 편집기와 같은 머리를 쓰고, '편집'을 누르면 화면이 같은 패널을 편집기로 바꾼다. 저장하면 다시 이 화면이 된다.
 // 머리(제목, 편집, 닫기) · 메모 전체(접지 않고 패널 안에서 넘긴다) · 꼬리(저장 시각 등, 화면이 그려 넘긴다)
 
 let panelCount = 0;
@@ -51,7 +52,7 @@ export function createMemoPanel({ title = '메모', subtitle = '', onEdit = () =
           편집
         </button>
         <button type="button" class="btn btn-sm btn-icon memo-close-btn" data-action="panel-close" aria-label="닫기" title="닫기 (Esc)">
-          ${icon('<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>')}
+          ${CLOSE_ICON}
         </button>
       </div>
     </div>
@@ -101,7 +102,6 @@ export function createMemoPanel({ title = '메모', subtitle = '', onEdit = () =
 
 // 마지막으로 고른 보기: 'write' | 'preview' (이 브라우저에만 기억). 예전에 있던 '나란히'('split')가 남아 있으면 작성으로 연다
 const MODE_KEY = 'maeil-memo-mode';
-const INPUT_MIN_HEIGHT = 240;
 const PREVIEW_DELAY = 120;
 
 const FORMATS = [
@@ -119,8 +119,8 @@ const FORMATS = [
 
 let editorCount = 0; // 편집기마다 다른 id를 붙이려고 센다
 
-const HINT = `${MOD}+S 초안 저장 · ${MOD}+Enter로 저장 · Esc로 닫기`;
-// 저장된 메모가 있는데 작성 칸을 비우면 안내 자리에 띄운다 (메모는 비운 채 저장해서 지운다. 따로 삭제 버튼을 두지 않는다)
+// 저장된 메모가 있는데 작성 칸을 비우면 꼬리에 띄운다 (메모는 비운 채 저장해서 지운다. 따로 삭제 버튼을 두지 않는다).
+// 단축키는 꼬리에 늘어놓지 않고 버튼에 마우스를 올리면 보인다 (저장·닫기·미리보기 버튼의 title)
 const HINT_CLEARING = '비운 채 저장하면 메모를 지워요';
 
 // 줄 앞 기호: 들여쓰기, 할 일, 글머리, 번호, 인용
@@ -140,7 +140,7 @@ export function createMemoEditor({
   hasMemo = false, // 저장된 메모가 있는지 (비우면 지워진다고 알린다)
   commitNote = '',
   ariaLabel = '메모',
-  title = '메모', // 패널로 열 때(setDocked) 머리에 보이는 제목과 그 옆의 작은 글
+  title = '메모', // 머리에 보이는 제목과 그 옆의 작은 글
   subtitle = '',
   onInput = () => {},
   onSave = () => {}, // 저장 버튼은 onSave(), Ctrl+Enter는 onSave({ shortcut: true })로 부른다
@@ -158,7 +158,7 @@ export function createMemoEditor({
       <p class="memo-editor-title"></p>
       <span class="memo-editor-sub"></span>
       <button type="button" class="btn btn-sm btn-icon memo-close-btn" data-action="cancel" aria-label="닫기" title="닫기 (Esc)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        ${CLOSE_ICON}
       </button>
     </div>
     <div class="memo-toolbar" role="toolbar" aria-label="메모 편집 도구" aria-keyshortcuts="Alt+F10">
@@ -189,7 +189,6 @@ export function createMemoEditor({
         <button type="button" class="btn btn-sm btn-icon memo-more-btn" data-action="more" aria-label="더보기" aria-haspopup="menu" aria-expanded="false" title="더보기">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3.5" y="10.5" width="3" height="3" rx="0.6"></rect><rect x="10.5" y="10.5" width="3" height="3" rx="0.6"></rect><rect x="17.5" y="10.5" width="3" height="3" rx="0.6"></rect></svg>
         </button>
-        <button type="button" class="btn btn-sm" data-action="cancel" title="닫기 (Esc)">닫기</button>
         <button type="button" class="btn btn-sm btn-primary" data-action="save" title="저장 (${MOD}+Enter)">저장</button>
       </div>
     </div>
@@ -273,7 +272,6 @@ export function createMemoEditor({
   let pendingDraftSave = false; // 한글 조합 중에 누른 Ctrl+S
   let pendingPreviewToggle = false; // 한글 조합 중에 누른 Ctrl+Shift+P
   let savedMemo = hasMemo; // 저장된 메모가 있는지 (비우고 저장하면 지워진다고 알린다)
-  let docked = false; // 화면에 고정한 패널에 두었는지 (setDocked)
 
   // ----- 보기 전환 -----
 
@@ -283,8 +281,7 @@ export function createMemoEditor({
     for (const button of el.querySelectorAll('.memo-mode')) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
-    if (mode === 'write') autosize();
-    else renderPreview();
+    renderPreview();
     updateToolbarStop(); // 보기에 따라 숨는 버튼이 달라진다
     if (!focus) return;
     // 미리보기에서는 작성 칸이 숨으므로 눌린 보기 버튼에 포커스를 둔다 (Esc, Ctrl+Enter, Ctrl+Shift+P가 계속 편집기에 닿게)
@@ -338,29 +335,9 @@ export function createMemoEditor({
     previewTimer = setTimeout(renderPreview, PREVIEW_DELAY);
   }
 
-  // ----- 작성 칸 높이: 글 길이에 맞춰 늘리되 화면 높이의 65%까지만 (넘으면 칸 안에서 넘긴다) -----
-  // 화면 끝에 붙여 둔 편집기는 그 칸의 높이를 채우고, 작성 칸은 남은 높이를 다 쓴다 (memo.css의 .is-docked)
-
-  function autosize() {
-    if (mode === 'preview') return;
-    if (docked) {
-      input.style.height = '';
-      return;
-    }
-    const scrollY = window.scrollY;
-    const scrollTop = input.scrollTop;
-    input.style.height = 'auto';
-    const max = Math.max(INPUT_MIN_HEIGHT, Math.min(window.innerHeight * 0.65, 640));
-    input.style.height = `${Math.min(Math.max(input.scrollHeight + 2, INPUT_MIN_HEIGHT), max)}px`;
-    input.scrollTop = scrollTop;
-    if (window.scrollY !== scrollY) window.scrollTo({ top: scrollY, behavior: 'instant' });
-  }
-
-  // 안내 자리: 평소에는 단축키, 저장된 메모를 다 비우면 지워진다는 경고 (휴대폰에서도 경고는 보인다)
+  // 저장된 메모를 다 비우면 지워진다고 알린다 (그 밖에는 비워 두어 꼬리에 보이지 않는다)
   function updateHint() {
-    const clearing = savedMemo && !input.value.trim();
-    hint.textContent = clearing ? HINT_CLEARING : HINT;
-    hint.classList.toggle('is-warning', clearing);
+    hint.textContent = savedMemo && !input.value.trim() ? HINT_CLEARING : '';
   }
 
   function updateCount() {
@@ -734,32 +711,20 @@ export function createMemoEditor({
   });
 
   input.addEventListener('input', () => {
-    autosize();
     updateCount();
     updateHint();
     schedulePreview();
     onInput(input.value);
   });
 
-  // 창 높이가 바뀌면 작성 칸이 늘어날 수 있는 높이(화면 높이의 65%)도 달라진다
-  window.addEventListener('resize', autosize);
-
   updateCount();
   updateHint();
 
   return {
     el,
-    // 붙인 뒤에 불러야 높이를 잴 수 있다
+    // 붙인 뒤에 부른다: 보이는 도구 버튼을 재서 Tab으로 멈출 자리를 정한다
     mount() {
       applyMode();
-    },
-    // 화면에 고정한 패널(질문 화면의 옆·아래·전체 화면)에 둘지. 두면 그 칸의 높이를 채운다.
-    // 붙이고 떼는 것은 화면이 CSS로 자리를 옮겨서 한다 (편집기를 다른 곳으로 옮기지 않아 포커스·커서·되돌리기 기록이 그대로 남는다)
-    setDocked(value) {
-      if (docked === value) return;
-      docked = value;
-      el.classList.toggle('is-docked', docked);
-      autosize();
     },
     // keepSelection: 확인 창에서 '계속 쓰기'로 돌아올 때처럼, 커서를 끝으로 옮기지 않고 쓰던 자리로 돌아간다
     focus({ keepSelection = false } = {}) {
@@ -775,7 +740,6 @@ export function createMemoEditor({
     getText: () => input.value,
     setText(value) {
       input.value = value;
-      autosize();
       updateCount();
       updateHint();
       renderPreview();
@@ -795,7 +759,6 @@ export function createMemoEditor({
       input.readOnly = value;
     },
     destroy() {
-      window.removeEventListener('resize', autosize);
       clearTimeout(previewTimer);
     },
   };
@@ -1049,7 +1012,6 @@ export function createConflictView({ parts, theirsLabel, onDone = () => {}, onCa
     // 붙인 뒤에 부른다: 제목에 초점을 두고, 상자를 첫 겹친 곳이 위에서 두 줄 아래에 오도록 넘긴다
     focus() {
       el.querySelector('.memo-conflict-title').focus({ preventScroll: true });
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       const first = file.querySelector('.memo-conflict-block');
       const line = file.querySelector('.memo-conflict-line');
       if (first && line) file.scrollTop = Math.max(0, first.offsetTop - line.offsetHeight * 2);
