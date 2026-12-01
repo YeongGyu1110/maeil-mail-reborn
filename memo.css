@@ -364,15 +364,19 @@
   background: transparent;
 }
 
+/* 패널은 화면 오른쪽 끝, 페이지 스크롤바 바로 옆에 붙는다. 작성 칸(미리보기)의 스크롤바가 그 옆에 나란히 붙어 어느 쪽이
+   무엇을 넘기는지 헷갈리지 않게, 본문 칸을 패널 끝에서 조금 들여 스크롤바를 패널 안쪽에 둔다
+   (글은 오른쪽 안쪽 여백을 그만큼 줄여 패널 끝에서 24px에 그대로 둔다) */
 .memo-editor.is-docked .memo-panes {
   flex: 1;
   min-height: 160px;
+  padding-right: 6px;
 }
 
 .memo-editor.is-docked .memo-input {
   height: 100%;
   min-height: 0;
-  padding: 20px 24px;
+  padding: 20px 18px 20px 24px;
   line-height: 1.8; /* 미리보기(.memo-md)와 같게 해 작성과 미리보기를 오가도 줄이 흔들리지 않는다 */
 }
 
@@ -383,7 +387,7 @@
 
 .memo-editor.is-docked .memo-preview {
   min-height: 0;
-  padding: 20px 24px;
+  padding: 20px 18px 20px 24px;
 }
 
 .memo-editor.is-docked .memo-editor-foot { padding: 10px 12px 10px 24px; }
