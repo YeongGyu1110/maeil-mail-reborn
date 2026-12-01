@@ -178,6 +178,8 @@ export function createMemoEditor({
   hasMemo = false, // 저장된 메모가 있는지 (비우면 지워진다고 알린다)
   commitNote = '',
   ariaLabel = '메모',
+  title = '메모', // 옆 패널로 열 때(setDocked) 머리에 보이는 제목과 그 옆의 작은 글 (메모 자리에서는 자리의 제목이 대신한다)
+  subtitle = '',
   onInput = () => {},
   onSave = () => {}, // 저장 버튼은 onSave(), Ctrl+Enter는 onSave({ shortcut: true })로 부른다
   onSaveDraft = () => {}, // Ctrl+S: 메모는 그대로 두고 초안만 저장한다. 편집기는 열어 둔다
@@ -190,6 +192,13 @@ export function createMemoEditor({
   // 도구 모음(보기 전환 + 서식)은 WAI-ARIA 도구 모음 패턴을 따른다: Tab으로는 한 번만 멈추고, 안에서는 화살표로 옮긴다.
   // 작성 칸에서는 Tab이 들여쓰기라 Alt+F10으로 도구 모음에 가고(웹 편집기 TinyMCE·CKEditor의 관례), Esc로 작성 칸에 돌아온다
   el.innerHTML = `
+    <div class="memo-editor-head">
+      <p class="memo-editor-title"></p>
+      <span class="memo-editor-sub"></span>
+      <button type="button" class="btn btn-sm btn-icon memo-close-btn" data-action="cancel" aria-label="닫기" title="닫기 (Esc)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+      </button>
+    </div>
     <div class="memo-toolbar" role="toolbar" aria-label="메모 편집 도구" aria-keyshortcuts="Alt+F10">
       <div class="memo-modes" role="group" aria-label="편집 보기">
         <button type="button" class="memo-mode" data-mode="write" aria-pressed="true">작성</button>
@@ -290,6 +299,8 @@ export function createMemoEditor({
   input.setAttribute('aria-describedby', `memo-keys-${uid}`); // 화면 읽기 도구에 작성 칸의 키를 알린다 (화면에는 보이지 않는다)
   commit.textContent = commitNote;
   commit.hidden = !commitNote;
+  el.querySelector('.memo-editor-title').textContent = title;
+  el.querySelector('.memo-editor-sub').textContent = subtitle;
 
   let mode = readStore('localStorage', MODE_KEY) === 'preview' ? 'preview' : 'write';
   let previewTimer = 0;

@@ -315,22 +315,54 @@
   box-shadow: 0 0 0 3px var(--primary-light);
 }
 
-/* 화면 오른쪽 끝에 붙인 편집기 (넓은 화면의 질문 화면, memo-ui.js의 setDocked): 붙인 칸의 높이를 꽉 채우고,
-   작성 칸(미리보기에서는 미리보기)이 머리와 꼬리를 뺀 높이를 다 쓴다. 넘치는 글은 칸 안에서 넘긴다.
-   옆의 지면(.doc-container)과 같은 한 장으로 보이게 테두리 없이 종이 그림자만 두고, 쓰는 동안에도 테두리를 칠하지 않는다.
-   모서리도 지면처럼 2px로 둥글리되, 화면 끝에 붙은 오른쪽은 둥글리지 않는다.
-   (지면 안에서 여는 편집기는 같은 종이 위에 놓이므로 테두리로 칸을 나눈다) */
+/* 옆 패널로 연 편집기 (넓은 화면의 질문 화면, memo-ui.js의 setDocked).
+   패널의 면과 왼쪽 구분선은 놓인 자리(질문 화면의 .memo-desk)가 그리고, 편집기는 테두리 없이 그 높이를 꽉 채운다.
+   위에서부터 머리(제목, 닫기) · 도구 모음 · 작성 칸 · 꼬리로 쌓고, 작성 칸(미리보기에서는 미리보기)이 남은 높이를 다 쓴다.
+   안쪽 여백은 패널 왼쪽 끝에서 24px로 맞춘다. 넘치는 글은 칸 안에서 넘긴다.
+   (지면 안에서 여는 편집기는 같은 종이 위에 놓이므로 테두리로 칸을 나누고, 머리는 메모 자리의 제목이 대신한다) */
 .memo-editor.is-docked {
   display: flex;
   flex-direction: column;
   height: 100%;
   border: none;
-  border-radius: 2px 0 0 2px;
-  box-shadow: var(--paper-shadow);
+  border-radius: 0;
+  background: transparent;
 }
 
-.memo-editor.is-docked:focus-within { box-shadow: var(--paper-shadow); }
-.memo-editor.is-docked .memo-toolbar { border-radius: 2px 0 0 0; }
+.memo-editor.is-docked:focus-within { box-shadow: none; }
+
+.memo-editor-head { display: none; }
+
+.memo-editor.is-docked .memo-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 2px 24px;
+}
+
+.memo-editor-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.memo-editor-sub {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.memo-editor-head .memo-close-btn { margin-left: auto; }
+
+/* 패널의 도구 모음은 회색 띠 없이 머리 아래에 한 줄로 두고, 아래 선으로만 작성 칸과 나눈다 */
+.memo-editor.is-docked .memo-toolbar {
+  flex-wrap: nowrap;
+  padding: 8px 12px 10px 24px;
+  border-radius: 0;
+  background: transparent;
+}
 
 .memo-editor.is-docked .memo-panes {
   flex: 1;
@@ -340,12 +372,26 @@
 .memo-editor.is-docked .memo-input {
   height: 100%;
   min-height: 0;
+  padding: 20px 24px;
+  line-height: 1.8; /* 미리보기(.memo-md)와 같게 해 작성과 미리보기를 오가도 줄이 흔들리지 않는다 */
 }
 
 .memo-editor.is-docked[data-mode="preview"] .memo-pane-preview {
   height: 100%;
   overflow-y: auto;
 }
+
+.memo-editor.is-docked .memo-preview {
+  min-height: 0;
+  padding: 20px 24px;
+}
+
+.memo-editor.is-docked .memo-editor-foot { padding: 10px 12px 10px 24px; }
+.memo-editor.is-docked .memo-commit-note { padding: 0 24px 12px; }
+
+/* 닫기는 머리의 ✕가 맡고, 단축키는 버튼에 마우스를 올리면 보인다 (지워진다는 경고만은 꼬리에 보인다) */
+.memo-editor.is-docked .memo-editor-buttons [data-action="cancel"],
+.memo-editor.is-docked .memo-hint:not(.is-warning) { display: none; }
 
 .memo-toolbar {
   display: flex;
