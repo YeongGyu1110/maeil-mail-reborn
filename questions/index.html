@@ -352,6 +352,13 @@
       color: var(--text-main);
     }
 
+    /* 제목 옆 '메모 보기'는 메모 패널을 여닫는다. 패널이 열린 동안은 눌린 모양으로 두어, 다시 누르면 닫힌다는 것을 보인다 */
+    #memo-edit[aria-expanded="true"],
+    #memo-edit[aria-expanded="true"]:hover {
+      background-color: var(--primary-light);
+      color: var(--primary);
+    }
+
     .study-block-hint {
       margin: 0;
       font-size: 12.5px;
@@ -736,7 +743,8 @@
         <div id="memo" class="study-block">
           <div class="study-block-head">
             <h3 class="study-block-title">내 메모</h3>
-            <!-- 메모가 있으면 패널에 여는 '메모 보기', 없으면 '메모 쓰기' (renderMemo). 패널이 열렸는지는 aria-expanded (placeDesk) -->
+            <!-- 메모가 있으면 패널에 여는 '메모 보기', 없으면 '메모 쓰기' (renderMemo). 패널이 열렸는지는 aria-expanded (placeDesk),
+                 열려 있을 때 누르면 닫는다 (toggleMemo) -->
             <button type="button" id="memo-edit" class="btn btn-sm btn-soft" aria-controls="memo-desk" aria-expanded="false" hidden>
               <svg id="memo-edit-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 20h9"></path>
@@ -1327,6 +1335,7 @@
       for (const name of DESK_MODES) els.page.classList.toggle(`is-memo-${name}`, mode === name);
       els.memoDesk.hidden = !mode;
       els.memoEdit.setAttribute('aria-expanded', String(Boolean(mode)));
+      els.memoEdit.title = mode ? '누르면 메모 패널을 닫아요' : ''; // 열린 동안은 다시 누르면 닫힌다 (toggleMemo)
       // 전체 화면 패널이 덮은 상단 바와 지면은 누르거나 Tab으로 갈 수 없게 하고, 화면 읽기 도구에도 패널만 보이게 한다
       els.nav.inert = mode === 'full';
       els.sheet.inert = mode === 'full';
@@ -1460,6 +1469,13 @@
         renderMemoPanel();
       }
       memoPanel.focus();
+    }
+
+    // 제목 옆 버튼('메모 보기'·'메모 쓰기')은 패널을 여닫는다 (aria-expanded로 열렸는지 알린다).
+    // 메모 보기가 열려 있으면 닫고, 아니면 연다. 편집기가 열린 동안에는 버튼이 숨으므로 편집기를 닫지는 않는다
+    function toggleMemo() {
+      if (memoPanel) closeMemoPanel();
+      else openMemo();
     }
 
     // ✕, Esc, 다른 곳에서 메모를 지웠을 때 메모 보기를 닫는다. 옆 패널이었으면 지면은 편집기를 닫을 때처럼 제자리로 미끄러져 간다
@@ -1953,7 +1969,7 @@
       });
 
       els.star.addEventListener('click', toggleStar);
-      els.memoEdit.addEventListener('click', openMemo);
+      els.memoEdit.addEventListener('click', toggleMemo);
 
       // 메모 자리(초안 알림, 저장 시각 줄의 '올리기', '편집기로 가기')와 패널(메모 보기 꼬리의 '올리기')의 버튼
       const onMemoAction = (e) => {
