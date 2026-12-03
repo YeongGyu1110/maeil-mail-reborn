@@ -1357,9 +1357,16 @@
       return note;
     }
 
+    // 이미 열린 편집 패널로 돌아간다 (제목 아래 '내 메모', 메모 자리의 '편집기로 가기').
+    // 쓰던 자리(커서, 작성 칸을 넘긴 자리)와 겹친 곳 고르기에서 보던 자리를 그대로 둔다
+    function focusDesk() {
+      if (conflict) conflict.focus({ keepScroll: true });
+      else editor?.focus({ keepSelection: true });
+    }
+
     function openEditor() {
       if (editor) {
-        editor.focus();
+        focusDesk();
         return;
       }
       session = sessionFromRecords();
@@ -1940,10 +1947,7 @@
         if (action === 'draft-resume') openEditor();
         else if (action === 'memo-recommit') recommit();
         else if (action === 'draft-delete') removeDraft();
-        else if (action === 'desk-focus') {
-          if (conflict) conflict.focus();
-          else editor?.focus({ keepSelection: true });
-        }
+        else if (action === 'desk-focus') focusDesk();
       };
       els.memoBlock.addEventListener('click', onMemoAction);
       els.memoDesk.addEventListener('click', onMemoAction);
