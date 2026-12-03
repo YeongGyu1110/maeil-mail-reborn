@@ -5,7 +5,7 @@ import os
 import random
 import re
 import smtplib
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
@@ -142,8 +142,19 @@ def mail_dates_after(day, mail_days):
             yield day
 
 
-def run(progress, today, mail_days, no_mail=False):
-    """오늘까지 보낼 질문을 보내고, 앞으로 보낼 질문을 DAYS_AHEAD개까지 채운다."""
+def parse_mail_time(value):
+    """MAIL_TIME (예: "07:00", 한국 시간)을 time으로 바꾼다. 비어 있으면 None (시각을 따지지 않는다)."""
+    if not value.strip():
+        return None
+    try:
+        return time.fromisoformat(value.strip())
+    except ValueError:
+        raise SystemExit(f"MAIL_TIME 형식이 잘못됐어요: '{value}' (예: 07:00)")
+
+
+def run(progress, today, mail_days, no_mail=False, hold_today=False):
+    """오늘까지 보낼 질문을 보내고, 앞으로 보낼 질문을 DAYS_AHEAD개까지 채운다.
+    hold_today면 (발송 시각 전에 돈 실행) 오늘 질문은 남겨 두고 지난 날짜의 질문만 보낸다."""
     key = today.isoformat()
     titles = get_titles()
 
@@ -161,7 +172,14 @@ def run(progress, today, mail_days, no_mail=False):
             progress['next'][key] = picked
 
     # 오늘까지 보낼 질문을 날짜 순서대로 보낸다. 실행이 빠진 날의 질문도 함께 보낸다.
-    for day in sorted(d for d in progress['next'] if d <= key):
+    # 발송 시각 전이면 오늘 질문은 남겨 두고 발송 시각 뒤의 실행이 보낸다. 전날 실행이 늦어 자정을 넘겨 돌아도
+    # 오늘 메일을 새벽에 보내지 않도록. 지난 날짜의 질문은 이미 늦었으니 기다리지 않고 바로 보낸다.
+    last_day = key
+    if hold_today:
+        last_day = (today - timedelta(days=1)).isoformat()
+        if key in progress['next']:
+            print(f"[{progress['next'][key].upper()}] 발송 시각 전이라 오늘 질문은 남겨 둡니다.")
+    for day in sorted(d for d in progress['next'] if d <= last_day):
         file_id = progress['next'].pop(day)
         send_mail(file_id, titles[file_id], no_mail=no_mail)
         record_sent(progress, file_id, titles)
@@ -252,19 +270,26 @@ def main():
                         help='오늘을 이 날짜(YYYY-MM-DD, 한국 시간)로 보고 실행한다 (확인용)')
     parser.add_argument('--test', action='store_true',
                         help='테스트 발송: 메일 제목에 [테스트]를 붙이고 progress.json은 바꾸지 않는다. '
-                             'Actions 탭에서 수동 실행하면 자동으로 이 모드로 돈다')
+                             'Actions 탭에서 발송 방식을 test로 두고 수동 실행하면 이 모드로 돈다')
     args = parser.parse_args()
 
-    today = args.date or datetime.now(KST).date()
+    now = datetime.now(KST)
+    today = args.date or now.date()
     # Actions가 실행 방식을 GITHUB_EVENT_NAME으로 알려 준다. 수동 실행(workflow_dispatch)은 대부분 테스트라서
-    # 기록을 남기지 않는다. 그래야 같은 날 정기 발송 때 그 질문을 다시 제대로 받는다.
-    if args.test or os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
+    # 기록을 남기지 않는다. 그래야 같은 날 정식 발송 때 그 질문을 다시 제대로 받는다.
+    # Worker가 발송 시각에 부르는 실행은 발송 방식(MAIL_MODE)을 scheduled로 보내 정식 발송으로 돈다.
+    manual_test = (os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+                   and os.environ.get('MAIL_MODE') != 'scheduled')
+    if args.test or manual_test:
         run_test(load_progress(), today, no_mail=args.no_mail)
         return
 
     # 메일을 보낼 요일. daily-mail.yml에서 정한다 (예: "mon,tue,wed,thu,fri"). 없으면 매일
     mail_days = parse_mail_days(os.environ.get('MAIL_DAYS', ''))
-    run(load_progress(), today, mail_days, no_mail=args.no_mail)
+    # 메일을 보낼 시각. daily-mail.yml에서 정한다 (예: "07:00"). 없거나 --date로 날짜를 정해 돌릴 때는 시각을 따지지 않는다
+    mail_time = parse_mail_time(os.environ.get('MAIL_TIME', ''))
+    hold_today = args.date is None and mail_time is not None and now.time() < mail_time
+    run(load_progress(), today, mail_days, no_mail=args.no_mail, hold_today=hold_today)
 
 
 if __name__ == '__main__':

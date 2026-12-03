@@ -1,0 +1,22 @@
+# 매일 정해진 시각에 메일 발송 워크플로를 실행하는 Cloudflare Worker. 배포와 토큰 설정은 README.md 참고
+name = "maeil-mail-trigger"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+# HTTP로 부를 일이 없으니 공개 주소(workers.dev)를 만들지 않는다
+workers_dev = false
+
+[triggers]
+# 매일 UTC 22:00 = 한국 시간 오전 07:00. Cloudflare는 UTC로만 받는다 (한국은 서머타임이 없어 고정해도 된다).
+# daily-mail.yml의 MAIL_TIME과 같은 시각으로 맞춘다. MAIL_TIME보다 이르면 그날 질문을 보내지 않는다.
+# 요일은 거르지 않는다. 보낼 요일은 daily-mail.yml의 MAIL_DAYS가 정하고, 쉬는 날에도 돌아야 빠진 날을 메운다.
+crons = ["0 22 * * *"]
+
+[vars]
+GITHUB_REPO = "YeongGyu1110/maeil-mail-reborn"
+GITHUB_REF = "master"
+WORKFLOW_FILE = "daily-mail.yml"
+# GITHUB_TOKEN은 비밀값이라 여기에 쓰지 않고 `npx wrangler secret put GITHUB_TOKEN`으로 넣는다
+
+[observability]
+# Cloudflare 대시보드에서 실행 기록과 로그를 볼 수 있게 한다
+enabled = true
