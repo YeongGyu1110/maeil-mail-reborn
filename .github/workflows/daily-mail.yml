@@ -1,13 +1,23 @@
 name: Daily Interview Mail
 
 on:
+  # 메일은 Cloudflare Worker(worker/)가 매일 MAIL_TIME에 아래 workflow_dispatch(mode: scheduled)로 실행해 보낸다.
+  # GitHub의 정기 실행은 몇 시간에서 하루 가까이 늦게 돌아서 (#3) 시각을 맞추는 데 쓰지 않고 예비로만 둔다.
   schedule:
-    # 매일 UTC 20:07 (한국 시간 다음 날 오전 05:07)
+    # 예비 실행: 매일 UTC 22:37 (한국 시간 오전 07:37). Worker가 실패한 날만 메운다.
+    # 이미 보낸 날짜는 다시 보내지 않으므로 Worker 실행과 겹쳐도 메일은 한 번만 간다.
     # 요일은 여기서 거르지 않고 아래 MAIL_DAYS로 정한다. 쉬는 날에도 돌아야 빠진 날을 메울 수 있다.
-    - cron: '7 20 * * *'
-  # Actions 탭에서 수동 실행 버튼 활성화. 수동 실행은 테스트 발송이라
-  # 제목에 [테스트]를 붙여 메일만 보내고 progress.json은 바꾸지 않는다.
+    - cron: '37 22 * * *'
+  # Actions 탭의 수동 실행 버튼과 Worker가 쓴다
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test는 제목에 [테스트]를 붙여 메일만 보내고 progress.json은 바꾸지 않는다. scheduled는 정식 발송이다 (Worker가 쓴다)'
+        type: choice
+        options:
+          - test
+          - scheduled
+        default: test
 
 # 두 실행이 겹치면 같은 질문을 두 번 보낼 수 있으므로 하나씩 차례로 돈다
 concurrency:
@@ -45,6 +55,12 @@ jobs:
           # 앱 알림도 이 요일을 따른다 (progress.json의 next에 이 요일만 들어간다).
           # 바꿔도 next에 이미 정해 둔 날짜(최대 3번)는 예전 설정대로 보내고, 그 밖의 날짜부터 새 설정을 따른다
           MAIL_DAYS: mon,tue,wed,thu,fri
+          # 메일을 보내는 시각 (한국 시간, HH:MM). worker/wrangler.toml의 crons와 같은 시각으로 맞춘다.
+          # 이 시각 전에 돈 실행은 그날 질문을 남겨 두고 지난 날짜의 질문만 보낸다.
+          # 전날 실행이 늦어 자정을 넘겨 돌아도 그날 메일을 새벽에 보내지 않도록
+          MAIL_TIME: '07:00'
+          # 수동 실행에서 고른 발송 방식 (test, scheduled). 정기 실행에서는 비어 있다
+          MAIL_MODE: ${{ inputs.mode }}
         run: python send_mail.py
 
       - name: Update progress.json
