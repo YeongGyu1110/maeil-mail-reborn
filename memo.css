@@ -255,10 +255,13 @@
 .memo-panel-content.is-plain { white-space: pre-wrap; }
 
 /* 패널 꼬리: 편집기와 메모 보기가 같은 높이를 쓴다 (보기와 편집을 오가도 아래 선이 그 자리에 있다).
-   49px = 위아래 여백 10px씩 + 작은 버튼(.btn-sm) 28px + 위 선 1px. 메모 보기 꼬리에는 버튼이 없을 때도 있어 높이를 정해 둔다 */
+   49px = 위아래 여백 10px씩 + 작은 버튼(.btn-sm) 28px + 위 선 1px. 메모 보기 꼬리에는 버튼이 없을 때도 있어 높이를 정해 둔다.
+   질문 화면은 아래·전체 화면 패널을 열면 알림을 이 높이 위로 띄운다 (꼬리를 덮지 않게) */
+:root { --memo-panel-foot-height: 49px; }
+
 .memo-editor-foot,
 .memo-panel-foot {
-  min-height: 49px;
+  min-height: var(--memo-panel-foot-height);
   padding: 10px 12px 10px 24px;
   border-top: 1px solid var(--rule);
 }

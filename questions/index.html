@@ -429,8 +429,9 @@
        사이를 넓혀 두 간격을 어중간하게 맞추면(예: 2:1) 가운데 두려다 어긋난 것처럼 보이므로, 사이는 넓은 화면에서도 늘리지 않는다.
        지면은 편집기를 열기 전 자리(화면 가운데)에서 패널에 자리를 내줄 만큼만 왼쪽으로 비킨다. 아주 넓은 화면에서는 아예 움직이지
        않고, 그때만 사이가 넓어진다. 좁은 화면에서 왼쪽 여백이 가장 작아진 뒤에는 지면이 줄어든다.
-       옆에 두는 화면 크기는 질문 화면 스크립트의 SIDE_QUERY가 정한다 */
-    .page-wrapper {
+       옆에 두는 화면 크기는 질문 화면 스크립트의 SIDE_QUERY가 정한다.
+       패널 폭은 지면 밖의 알림(토스트)도 쓰므로 :root에 둔다 */
+    :root {
       --memo-desk-gap: 32px;
       --memo-desk-edge: 56px; /* 지면 왼쪽 여백의 가장 작은 값 */
       /* 100vw - 920px: 지면 780 + 사이 32 + 왼쪽 여백 98 + 스크롤바 자리 10. 패널이 넓어지는 동안(창 1380–1560px)
@@ -500,6 +501,17 @@
     }
 
     html:has(.page-wrapper.is-memo-full) { overflow: hidden; }
+
+    /* 알림(토스트)은 화면 아래 가운데에 뜬다. 패널이 열려 있으면 패널 꼬리(저장 버튼, 글자 수, 초안 상태)를 덮지 않게 비켜 띄운다.
+       옆 패널: 패널을 뺀 왼쪽(지면 쪽)의 가운데. 아래·전체 화면 패널: 패널 꼬리 위 (키보드가 열려 있으면 그만큼 더 위) */
+    html:has(.page-wrapper.is-memo-side) .toast {
+      left: calc((100% - var(--memo-desk-width)) / 2);
+      max-width: calc(100% - var(--memo-desk-width) - 32px);
+    }
+
+    html:has(.page-wrapper.is-memo-bottom, .page-wrapper.is-memo-full) .toast {
+      bottom: calc(var(--memo-desk-keyboard, 0px) + var(--memo-panel-foot-height) + 16px);
+    }
 
     /* 패널에서 편집기로 쓰는 동안 메모 자리에 남기는 한 줄 */
     .memo-desk-note {
@@ -1327,13 +1339,15 @@
 
     // 화면 키보드(휴대폰·태블릿)가 열리면 보이는 영역(visualViewport)이 줄고, 브라우저가 그 영역을 위아래로 옮기기도 한다.
     // 아래·전체 화면 패널이 키보드에 가리지 않게 패널의 아래 끝(--memo-desk-keyboard)과 위 끝(--memo-desk-pan)을 보이는 영역에 맞춘다.
-    // 옆 패널(데스크톱)은 쓰지 않는다. 실제 키보드 동작은 기기와 브라우저마다 달라 휴대폰·태블릿에서 확인해야 한다
+    // 옆 패널(데스크톱)은 쓰지 않는다. 실제 키보드 동작은 기기와 브라우저마다 달라 휴대폰·태블릿에서 확인해야 한다.
+    // 지면 밖의 알림(토스트)도 키보드 위로 띄우도록 문서 맨 위(html)에 건다
     function fitDeskToViewport() {
       const vv = window.visualViewport;
       if (!vv || !(els.page.classList.contains('is-memo-bottom') || els.page.classList.contains('is-memo-full'))) return;
       const below = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      els.page.style.setProperty('--memo-desk-keyboard', `${Math.round(below)}px`);
-      els.page.style.setProperty('--memo-desk-pan', `${Math.round(Math.max(0, vv.offsetTop))}px`);
+      const root = document.documentElement;
+      root.style.setProperty('--memo-desk-keyboard', `${Math.round(below)}px`);
+      root.style.setProperty('--memo-desk-pan', `${Math.round(Math.max(0, vv.offsetTop))}px`);
     }
 
     // 지면을 옛 자리(shift만큼 옆)에서 새 자리로 미끄러뜨린다 (패널은 지면 밖에 있어 함께 움직이지 않는다)
