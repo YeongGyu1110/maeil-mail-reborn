@@ -1,4 +1,5 @@
-/* 메모 보기·편집기와 메모 마크다운: 질문 화면(questions/index.html)이 쓴다. 동작은 memo-ui.js에 있다.
+/* 메모 패널(메모 보기·편집기·겹친 곳 고르기)과 메모 마크다운: 질문 화면(questions/index.html)이 쓴다. 동작은 memo-ui.js에 있다.
+   패널을 화면 어디에 둘지(옆·아래·전체 화면)는 질문 화면의 .memo-desk가 정한다.
    색은 base.css의 변수(--primary, --rule, --code-*, --syntax-* 등)를, 버튼은 base.css의 .btn을 쓴다. */
 
 /* ---------- 메모 마크다운: 답변 본문과 같은 문서식 타이포그래피를 메모 크기로 줄였다 ---------- */
@@ -121,38 +122,23 @@
   text-underline-offset: 3px;
 }
 
-/* ---------- 메모가 없을 때: 빈 글쓰기 칸 (칸 전체가 버튼) ----------
-   GitHub 댓글 칸처럼 아직 아무것도 쓰지 않은 입력칸으로 보인다. 누르면 같은 자리에 같은 테두리·글자 크기의 편집기가 열려
-   칸이 그대로 살아나는 것처럼 이어진다. 채운 버튼을 두지 않는다: 메모는 본문(답변)보다 앞서 눈길을 끌 이유가 없다 */
-.memo-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  width: 100%;
-  min-height: 116px;
-  padding: 16px 18px 12px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius);
-  background: var(--bg-paper);
+/* 메모 자리(질문 화면 본문 아래): 메모는 패널에서 보고 쓰므로 여기에는 한 줄만 남긴다. 여는 버튼은 제목 옆에 있다.
+   메모가 없으면 무엇을 쓰면 좋을지(.memo-empty-note, 버튼은 '메모 쓰기'),
+   메모가 있으면 있다는 것과 저장 시각·GitHub 상태(.memo-entry, 버튼은 '메모 보기') */
+.memo-empty-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
   color: var(--text-muted);
-  font-family: inherit;
-  font-size: 15px;
-  line-height: 1.75;
-  text-align: left;
   word-break: keep-all;
-  cursor: text;
-  transition: border-color 0.15s;
 }
 
-.memo-empty:hover { border-color: var(--text-muted); }
+.memo-foot.memo-entry { margin-top: 0; }
 
-.memo-empty-text { flex: 1; }
-
-.memo-empty-hint {
-  align-self: flex-end;
-  margin-top: 10px;
-  font-size: 12px;
-  line-height: 1.5;
+.memo-entry-text {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-sub);
 }
 
 /* ---------- 메모와 따로 저장해 둔 초안 알림 ----------
@@ -184,109 +170,6 @@
   margin-left: auto;
 }
 
-/* ---------- 메모 보기: 마크다운으로 그린 메모 한 장 ---------- */
-.memo-view {
-  position: relative;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--bg-paper);
-}
-
-.memo-view-content {
-  padding: 18px 22px 20px;
-}
-
-/* 원문을 그대로 보여줄 때 (마크다운 파서를 받지 못했을 때) */
-.memo-view-content.is-plain { white-space: pre-wrap; }
-
-/* 긴 메모는 앞부분만 보이고 아래를 흐리게 지운다. 흐림은 배경색과 상관없이 글자에만 걸리도록 mask를 쓴다 */
-.memo-view.is-collapsed .memo-view-content {
-  max-height: var(--memo-collapsed, 300px);
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 120px), transparent calc(100% - 8px));
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 120px), transparent calc(100% - 8px));
-}
-
-.memo-view.is-animating .memo-view-content {
-  overflow: hidden;
-  transition: max-height 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-/* 펼치기/접기: 메모 아래 가운데에 둔 버튼. 모서리는 사이트의 다른 버튼·떠 있는 요소(알림, 펼침 메뉴)처럼 4px이고,
-   본문 위에 떠 있다는 것은 테두리와 그림자로 드러낸다.
-   접힌 동안에는 흐려진 끝자락 위에 올라앉고, 펼친 동안에는 화면 아래에 붙어 따라와서 긴 메모를 읽다가 어디서든 접을 수 있다 */
-.memo-view-more {
-  display: flex;
-  justify-content: center;
-  padding: 0 12px 14px;
-  pointer-events: none;
-}
-
-.memo-view.is-collapsed .memo-view-more {
-  position: relative;
-  margin-top: -34px;
-}
-
-.memo-view:not(.is-collapsed) .memo-view-more {
-  position: sticky;
-  bottom: 14px;
-  z-index: 2;
-}
-
-.memo-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px 0 16px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--bg-paper);
-  box-shadow: 0 1px 2px rgba(20, 23, 26, 0.06), 0 4px 14px rgba(20, 23, 26, 0.1);
-  color: var(--text-main);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
-}
-
-[data-theme="dark"] .memo-view-toggle { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
-
-.memo-view-toggle:hover {
-  border-color: var(--rule-strong);
-  background: var(--bg-subtle);
-}
-
-.memo-view-toggle:active { transform: scale(0.98); }
-
-.memo-view-toggle svg {
-  color: var(--text-muted);
-  transition: transform 0.2s;
-}
-
-.memo-view-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-
-.memo-view-toggle-sub {
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.memo-view-toggle-sub::before {
-  content: "·";
-  margin-right: 6px;
-}
-
-/* 방금 저장한 메모를 잠깐 강조한다 */
-.memo-view.is-fresh { animation: memo-fresh 1.4s ease-out; }
-
-@keyframes memo-fresh {
-  0% { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
-  100% { border-color: var(--rule); box-shadow: 0 0 0 3px transparent; }
-}
-
 /* 메모 아래 한 줄: 저장 시각, GitHub 상태 */
 .memo-foot {
   display: flex;
@@ -301,44 +184,102 @@
 /* 아직 GitHub에 올리지 않은 메모: 오류가 아니라 남은 일이라 빨강 대신 '복습 필요'와 같은 주황으로 둔다 */
 .memo-foot-warn { color: var(--review); font-weight: 600; }
 
-/* ---------- 편집기: 머리(보기 전환, 서식) · 본문(작성 / 미리보기 / 나란히) · 꼬리(정보, 버튼) ---------- */
+/* ---------- 편집기: 머리(제목, 닫기) · 도구 모음(보기 전환, 서식) · 본문(작성 / 미리보기) · 꼬리(정보, 버튼) ----------
+   질문 화면의 패널(옆·아래·전체 화면, 질문 화면의 .memo-desk)에서 연다. 패널의 면과 구분선은 놓인 자리가 그리고,
+   편집기는 테두리 없이 그 높이를 꽉 채운다. 작성 칸(미리보기에서는 미리보기)이 남은 높이를 다 쓰고, 넘치는 글은 칸 안에서 넘긴다.
+   안쪽 여백은 패널 왼쪽 끝에서 24px로 맞춘다 */
 .memo-editor {
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius);
-  background: var(--bg-paper);
-  transition: border-color 0.15s, box-shadow 0.15s;
-  scroll-margin: calc(var(--nav-height) + 12px) 0 16px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
-.memo-editor:focus-within {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-light);
+/* 패널의 머리는 편집기와 메모 보기(.memo-panel)가 같은 모양으로 쓴다 (보기 ↔ 편집을 오가도 머리가 그대로다) */
+.memo-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 2px 24px;
 }
 
-/* 나란히 보기: 양옆 여백으로 똑같이 넓힌다 (한쪽에 넓힐 폭 --memo-extend는 memo-ui.js가 창 폭에 맞춰 잰다).
-   가운데가 지면과 맞아, 넓은 화면에서도 글 사이에 넓게 넣은 그림처럼 보인다.
-   지면 밖까지 나가면(is-overhang) 종이 위에 올린 한 장처럼 보이도록 그림자를 준다 */
-.memo-editor.can-extend[data-mode="split"] {
-  position: relative;
-  z-index: 1;
-  margin-inline: calc(-1 * var(--memo-extend, 0px));
+.memo-editor-title:focus { outline: none; } /* 메모 보기를 열 때 포커스를 옮겨 두는 자리 (누르는 곳이 아니다) */
+
+.memo-editor-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-main);
 }
 
-.memo-editor.is-overhang[data-mode="split"] { box-shadow: var(--paper-shadow); }
-
-.memo-editor.is-overhang[data-mode="split"]:focus-within {
-  box-shadow: 0 0 0 3px var(--primary-light), var(--paper-shadow);
+.memo-editor-sub {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
+.memo-editor-head .memo-close-btn { margin-left: auto; }
+
+/* ---------- 패널의 메모 보기 (memo-ui.js createMemoPanel) ----------
+   편집기 패널과 같은 머리·여백을 쓰고, 도구 모음 자리 없이 머리 아래 선으로 메모와 나눈다.
+   메모는 접지 않고 패널 안에서 넘기며, 스크롤바는 편집기처럼 패널 끝에서 조금 들여 페이지 스크롤바와 떨어뜨린다 */
+.memo-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.memo-panel .memo-editor-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.memo-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.memo-panel-body {
+  flex: 1;
+  min-height: 0;
+  margin-right: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.memo-panel-content { padding: 20px 18px 20px 24px; }
+
+/* 원문을 그대로 보여줄 때 (마크다운 파서를 받지 못했을 때) */
+.memo-panel-content.is-plain { white-space: pre-wrap; }
+
+/* 패널 꼬리: 편집기와 메모 보기가 같은 높이를 쓴다 (보기와 편집을 오가도 아래 선이 그 자리에 있다).
+   49px = 위아래 여백 10px씩 + 작은 버튼(.btn-sm) 28px + 위 선 1px. 메모 보기 꼬리에는 버튼이 없을 때도 있어 높이를 정해 둔다.
+   질문 화면은 아래·전체 화면 패널을 열면 알림을 이 높이 위로 띄운다 (꼬리를 덮지 않게) */
+:root { --memo-panel-foot-height: 49px; }
+
+.memo-editor-foot,
+.memo-panel-foot {
+  min-height: var(--memo-panel-foot-height);
+  padding: 10px 12px 10px 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.memo-panel-foot {
+  display: flex;
+  align-items: center;
+}
+
+.memo-panel-foot .memo-foot { margin: 0; }
+
+/* 도구 모음: 머리 아래에 한 줄로 두고, 아래 선으로만 작성 칸과 나눈다 */
 .memo-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  padding: 6px;
+  padding: 8px 12px 10px 24px;
   border-bottom: 1px solid var(--rule);
-  background: var(--bg-subtle);
-  border-radius: var(--radius) var(--radius) 0 0;
 }
 
 /* 보기 전환: 작은 분할 버튼 */
@@ -423,32 +364,38 @@
 
 .memo-editor[data-mode="preview"] .memo-format { visibility: hidden; }
 
-/* 본문 */
-.memo-panes { position: relative; }
-
-.memo-editor[data-mode="split"] .memo-panes {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+/* 본문: 남은 높이를 다 쓴다.
+   패널은 화면 오른쪽 끝, 페이지 스크롤바 바로 옆에 닿는다. 작성 칸(미리보기)의 스크롤바가 그 옆에 나란히 붙어 어느 쪽이
+   무엇을 넘기는지 헷갈리지 않게, 본문 칸을 패널 끝에서 조금 들여 스크롤바를 패널 안쪽에 둔다
+   (글은 오른쪽 안쪽 여백을 그만큼 줄여 패널 끝에서 24px에 그대로 둔다).
+   끝까지 넘긴 뒤에도 뒤의 답변이 따라 넘어가지 않게 한다 (메모 보기의 .memo-panel-body와 같다).
+   최소 높이를 두지 않는다: 화면 키보드가 열리면 아래·전체 화면 패널이 300px 안팎까지 낮아지는데, 작성 칸이 높이를 지키면
+   꼬리(저장 버튼)가 패널 밖, 키보드 뒤로 밀려난다. 패널이 낮아지면 작성 칸이 먼저 줄어 꼬리가 패널 안에 남는다 */
+.memo-panes {
+  flex: 1;
+  min-height: 0;
+  padding-right: 6px;
 }
 
 .memo-input {
   display: block;
   width: 100%;
-  min-height: 240px;
+  height: 100%;
   margin: 0;
-  padding: 16px 18px;
+  padding: 20px 18px 20px 24px;
   border: none;
   border-radius: 0;
   background: transparent;
   color: var(--text-main);
   font-family: inherit;
   font-size: 15px;
-  line-height: 1.75;
+  line-height: 1.8; /* 미리보기(.memo-md)와 같게 해 작성과 미리보기를 오가도 줄이 흔들리지 않는다 */
   /* 글꼴이 =>, != 같은 기호를 화살표 등으로 합쳐 그리지 않게 한다 (코드를 쓴 그대로 보이도록) */
   font-variant-ligatures: none;
   font-feature-settings: "liga" 0, "calt" 0;
   resize: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .memo-input:focus { outline: none; }
@@ -457,38 +404,26 @@
 .memo-editor[data-mode="preview"] .memo-input { display: none; }
 .memo-editor[data-mode="write"] .memo-pane-preview { display: none; }
 
-/* 나란히 보기에서는 미리보기가 작성 칸 높이를 따르고, 작성 칸을 넘기면 같은 비율로 따라 넘어간다 */
-.memo-editor[data-mode="split"] .memo-pane-preview {
-  position: relative;
-  border-left: 1px solid var(--rule);
-  background: var(--bg-subtle);
-}
-
-.memo-editor[data-mode="split"] .memo-preview {
-  position: absolute;
-  inset: 0;
+.memo-pane-preview {
+  height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.memo-preview {
-  min-height: 240px;
-  padding: 16px 18px;
-}
+.memo-preview { padding: 20px 18px 20px 24px; }
 
 .memo-preview-note {
   margin: 0;
   color: var(--text-muted);
 }
 
-/* 꼬리: 왼쪽은 글자 수와 안내, 오른쪽은 버튼 */
+/* 꼬리: 왼쪽은 글자 수와 안내, 오른쪽은 버튼 (높이·여백은 위의 패널 꼬리) */
 .memo-editor-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding: 8px 8px 8px 16px;
-  border-top: 1px solid var(--rule);
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-muted);
@@ -572,10 +507,15 @@
 .memo-more-hint { font-size: 12px; color: var(--text-muted); }
 
 /* ---------- 겹친 곳 고르기 (memo-ui.js createConflictView) ----------
-   편집기 자리에 잠깐 연다. 메모 전체를 파일 한 장처럼 테두리 상자에 담아 줄 번호 칸과 글 칸으로 나누고, 상자 안에서 넘겨 본다.
+   편집기 패널에서 편집기 대신 잠깐 연다. 메모 전체를 파일 한 장처럼 테두리 상자에 담아 줄 번호 칸과 글 칸으로 나누고,
+   상자가 패널의 남은 높이를 다 써서 그 안에서 넘겨 본다.
    겹친 곳만 옅은 색을 깐다: 이 기기에서 쓴 글(현재)은 초록, 다른 곳의 글(수신)은 파랑 (VS Code의 '현재 / 수신 변경'과 같은 뜻).
    나머지는 면 없이 선으로 나눈다 */
 .memo-conflict {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px 24px 16px;
   --conflict-mine: rgba(0, 125, 83, 0.07);
   --conflict-mine-mark: rgba(0, 125, 83, 0.16);
   --conflict-theirs: rgba(37, 99, 235, 0.07);
@@ -637,10 +577,11 @@
 
 .memo-conflict-bulk-label { margin-right: 4px; font-weight: 600; }
 
-/* 파일 한 장: 메모 전체를 담고 상자 안에서 넘겨 본다 (질문 화면에서는 화면 높이의 70%까지) */
+/* 파일 한 장: 메모 전체를 담고 상자 안에서 넘겨 본다 */
 .memo-conflict-file {
   position: relative; /* 겹친 곳의 위치(offsetTop)를 상자 기준으로 잰다 */
-  max-height: min(70vh, 640px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -773,29 +714,29 @@
 
 .memo-conflict-buttons { display: flex; gap: 4px; margin-left: auto; }
 
-/* 저장된 메모를 다 비우면 안내 자리가 '비운 채 저장하면 메모를 지워요'로 바뀐다 */
-.memo-hint.is-warning {
+/* 저장된 메모를 다 비우면 꼬리에 '비운 채 저장하면 메모를 지워요'가 뜬다 (그 밖에는 비어 있어 보이지 않는다) */
+.memo-hint {
   color: var(--danger);
   font-weight: 600;
 }
 
 .memo-commit-note {
   margin: 0;
-  padding: 0 16px 10px;
+  padding: 0 24px 12px;
   font-size: 12px;
   color: var(--text-muted);
   word-break: keep-all;
 }
 
-/* 터치 기기에서는 키보드 단축키 안내를 숨긴다. 지워진다는 경고만은 보인다 */
-@media (hover: none) {
-  .memo-hint:not(.is-warning) { display: none; }
-}
-
+/* 휴대폰: 패널 안쪽 여백을 줄이고, 서식 버튼은 한 줄에 다 들어가지 않으니 보기 전환 아래 줄로 내린다 */
 @media (max-width: 640px) {
-  .memo-view-content { padding: 16px 16px 18px; }
-  .memo-input,
-  .memo-preview { padding: 14px; }
+  .memo-editor-head { padding-left: 16px; }
+  .memo-toolbar { flex-wrap: wrap; padding-left: 16px; }
   .memo-format { margin-left: 0; width: 100%; }
-  .memo-editor-foot { padding-left: 12px; }
+  .memo-input,
+  .memo-preview,
+  .memo-panel-content { padding: 16px 12px 16px 16px; }
+  .memo-editor-foot,
+  .memo-panel-foot { padding-left: 16px; }
+  .memo-commit-note { padding: 0 16px 12px; }
 }
