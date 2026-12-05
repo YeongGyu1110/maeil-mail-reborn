@@ -1009,9 +1009,11 @@ export function createConflictView({ parts, theirsLabel, onDone = () => {}, onCa
   render();
   return {
     el,
-    // 붙인 뒤에 부른다: 제목에 초점을 두고, 상자를 첫 겹친 곳이 위에서 두 줄 아래에 오도록 넘긴다
-    focus() {
+    // 붙인 뒤에 부른다: 제목에 초점을 두고, 상자를 첫 겹친 곳이 위에서 두 줄 아래에 오도록 넘긴다.
+    // keepScroll: 고르던 중에 다른 곳에 갔다 돌아올 때는 상자에서 보던 자리를 그대로 둔다
+    focus({ keepScroll = false } = {}) {
       el.querySelector('.memo-conflict-title').focus({ preventScroll: true });
+      if (keepScroll) return;
       const first = file.querySelector('.memo-conflict-block');
       const line = file.querySelector('.memo-conflict-line');
       if (first && line) file.scrollTop = Math.max(0, first.offsetTop - line.offsetHeight * 2);

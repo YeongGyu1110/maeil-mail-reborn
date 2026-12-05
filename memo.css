@@ -255,10 +255,13 @@
 .memo-panel-content.is-plain { white-space: pre-wrap; }
 
 /* 패널 꼬리: 편집기와 메모 보기가 같은 높이를 쓴다 (보기와 편집을 오가도 아래 선이 그 자리에 있다).
-   49px = 위아래 여백 10px씩 + 작은 버튼(.btn-sm) 28px + 위 선 1px. 메모 보기 꼬리에는 버튼이 없을 때도 있어 높이를 정해 둔다 */
+   49px = 위아래 여백 10px씩 + 작은 버튼(.btn-sm) 28px + 위 선 1px. 메모 보기 꼬리에는 버튼이 없을 때도 있어 높이를 정해 둔다.
+   질문 화면은 아래·전체 화면 패널을 열면 알림을 이 높이 위로 띄운다 (꼬리를 덮지 않게) */
+:root { --memo-panel-foot-height: 49px; }
+
 .memo-editor-foot,
 .memo-panel-foot {
-  min-height: 49px;
+  min-height: var(--memo-panel-foot-height);
   padding: 10px 12px 10px 24px;
   border-top: 1px solid var(--rule);
 }
@@ -365,10 +368,12 @@
    패널은 화면 오른쪽 끝, 페이지 스크롤바 바로 옆에 닿는다. 작성 칸(미리보기)의 스크롤바가 그 옆에 나란히 붙어 어느 쪽이
    무엇을 넘기는지 헷갈리지 않게, 본문 칸을 패널 끝에서 조금 들여 스크롤바를 패널 안쪽에 둔다
    (글은 오른쪽 안쪽 여백을 그만큼 줄여 패널 끝에서 24px에 그대로 둔다).
-   끝까지 넘긴 뒤에도 뒤의 답변이 따라 넘어가지 않게 한다 (메모 보기의 .memo-panel-body와 같다) */
+   끝까지 넘긴 뒤에도 뒤의 답변이 따라 넘어가지 않게 한다 (메모 보기의 .memo-panel-body와 같다).
+   최소 높이를 두지 않는다: 화면 키보드가 열리면 아래·전체 화면 패널이 300px 안팎까지 낮아지는데, 작성 칸이 높이를 지키면
+   꼬리(저장 버튼)가 패널 밖, 키보드 뒤로 밀려난다. 패널이 낮아지면 작성 칸이 먼저 줄어 꼬리가 패널 안에 남는다 */
 .memo-panes {
   flex: 1;
-  min-height: 160px;
+  min-height: 0;
   padding-right: 6px;
 }
 
