@@ -507,16 +507,19 @@
       z-index: 110;
     }
 
-    html:has(.page-wrapper.is-memo-full) { overflow: hidden; }
+    /* 문서 맨 위(html)와 지면 밖의 알림은 .page-wrapper의 자리 표시를 볼 수 없다. 그래서 placeDesk가 html에도 자리를 적는다
+       (data-memo-desk). :has()로 고르면 :has()를 모르는 브라우저(Firefox 121 미만)에서 뒤의 문서가 넘어가고 알림이 꼬리를 덮는다 */
+    html[data-memo-desk="full"] { overflow: hidden; }
 
     /* 알림(토스트)은 화면 아래 가운데에 뜬다. 패널이 열려 있으면 패널 꼬리(저장 버튼, 글자 수, 초안 상태)를 덮지 않게 비켜 띄운다.
        옆 패널: 패널을 뺀 왼쪽(지면 쪽)의 가운데. 아래·전체 화면 패널: 패널 꼬리 위 (키보드가 열려 있으면 그만큼 더 위) */
-    html:has(.page-wrapper.is-memo-side) .toast {
+    html[data-memo-desk="side"] .toast {
       left: calc((100% - var(--memo-desk-width)) / 2);
       max-width: calc(100% - var(--memo-desk-width) - 32px);
     }
 
-    html:has(.page-wrapper.is-memo-bottom, .page-wrapper.is-memo-full) .toast {
+    html[data-memo-desk="bottom"] .toast,
+    html[data-memo-desk="full"] .toast {
       bottom: calc(var(--memo-desk-keyboard, 0px) + var(--memo-panel-foot-height) + 16px);
     }
 
@@ -631,7 +634,7 @@
       .page-wrapper,
       .page-wrapper.is-memo-side,
       .page-wrapper.is-memo-bottom { max-width: none; margin: 0; padding: 0; }
-      html:has(.page-wrapper.is-memo-full) { overflow: visible; } /* 전체 화면 패널을 연 채로 인쇄해도 문서가 잘리지 않게 */
+      html[data-memo-desk="full"] { overflow: visible; } /* 전체 화면 패널을 연 채로 인쇄해도 문서가 잘리지 않게 */
       .doc-container { box-shadow: none; padding: 0; }
       #content pre { white-space: pre-wrap; }
     }
@@ -1341,6 +1344,9 @@
       if (moved) sheetSlide?.cancel();
       els.page.classList.toggle('is-memo-docked', Boolean(mode));
       for (const name of DESK_MODES) els.page.classList.toggle(`is-memo-${name}`, mode === name);
+      // 문서 스크롤을 묶고 알림을 비켜 띄우는 스타일은 html에서 고른다 (위 스타일의 data-memo-desk)
+      if (mode) document.documentElement.dataset.memoDesk = mode;
+      else delete document.documentElement.dataset.memoDesk;
       els.memoDesk.hidden = !mode;
       els.memoEdit.setAttribute('aria-expanded', String(Boolean(mode)));
       els.memoEdit.title = mode ? '누르면 메모 패널을 닫아요' : ''; // 열린 동안은 다시 누르면 닫힌다 (toggleMemo)
