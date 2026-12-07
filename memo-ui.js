@@ -83,13 +83,20 @@ export function createMemoPanel({ title = '메모', subtitle = '', onEdit = () =
 
   return {
     el,
-    // footNode: 메모 아래 한 줄 (저장 시각, GitHub 상태). 화면이 메모 자리와 같은 것을 만들어 넘긴다
+    // footNode: 메모 아래 한 줄 (저장 시각, GitHub 상태). 화면이 메모 자리와 같은 것을 만들어 넘긴다.
+    // 꼬리를 바꾸면 그 안에서 누른 버튼(예: '올리기')이 사라져 포커스가 페이지 처음으로 튕긴다. 그래서 새 꼬리의 같은 버튼으로,
+    // 그 버튼이 없어졌으면(올리기에 성공했으면) 패널 머리로 포커스를 옮긴다
     update({ text, footNode = null }) {
       if (text !== shown) {
         shown = text;
         paint(content, text);
       }
+      const focused = foot.contains(document.activeElement) ? document.activeElement : null;
       foot.replaceChildren(...(footNode ? [footNode] : []));
+      if (!focused) return;
+      const action = focused.dataset.action;
+      const same = action ? foot.querySelector(`[data-action="${action}"]`) : null;
+      (same || heading).focus({ preventScroll: true });
     },
     // 패널을 열거나 저장한 뒤 포커스를 둘 곳: 패널 머리. 키보드로 쓰는 사람도 같은 자리에서 이어 간다 (누르는 곳은 아니다)
     focus() {

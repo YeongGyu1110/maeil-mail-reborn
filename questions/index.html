@@ -1250,6 +1250,8 @@
       if (draft) nodes.push(draftNotice(draft));
       if (memo) nodes.push(memoEntry());
       else if (!draft) nodes.push(emptyMemo());
+      // 다시 그리면 메모 자리에서 누른 버튼(예: '올리기')이 사라져 포커스가 페이지 처음으로 튕긴다. 무엇에 있었는지 적어 두고 아래에서 되살린다
+      const focusedAction = els.memoBody.contains(document.activeElement) ? document.activeElement.dataset.action || '' : null;
       els.memoBody.replaceChildren(...nodes);
       // 제목 옆 버튼: 메모가 있으면 패널에 여는 '메모 보기', 없으면 '메모 쓰기'.
       // 메모 없이 초안만 있으면 초안 알림의 '이어 쓰기'로 쓴다 (쓰는 버튼을 두 번 두지 않는다. '메모 보기'는 쓰는 버튼이 아니라 남긴다)
@@ -1259,6 +1261,11 @@
       els.memoViewIcon.toggleAttribute('hidden', !memo);
       els.memoEdit.hidden = !memo && Boolean(draft);
       renderMemoPanel();
+      // 새로 그린 같은 버튼으로, 그 버튼이 없어졌으면(올리기에 성공했으면, 초안이 사라졌으면) 제목 옆 버튼이나 '이어 쓰기'로 옮긴다
+      if (focusedAction === null) return;
+      const same = focusedAction ? els.memoBody.querySelector(`[data-action="${focusedAction}"]`) : null;
+      if (same) same.focus({ preventScroll: true });
+      else focusMemoEntry();
     }
 
     // 패널의 메모 보기를 지금 기록에 맞춘다 (다른 곳에서 바뀐 메모도 따라간다). 다른 곳에서 메모를 지웠으면 닫는다
