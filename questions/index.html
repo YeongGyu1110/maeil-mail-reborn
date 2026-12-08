@@ -437,22 +437,25 @@
        지면은 편집기를 열기 전 자리(화면 가운데)에서 패널에 자리를 내줄 만큼만 왼쪽으로 비킨다. 아주 넓은 화면에서는 아예 움직이지
        않고, 그때만 사이가 넓어진다. 좁은 화면에서 왼쪽 여백이 가장 작아진 뒤에는 지면이 줄어든다.
        옆에 두는 화면 크기는 질문 화면 스크립트의 SIDE_QUERY가 정한다.
-       패널 폭은 지면 밖의 알림(토스트)도 쓰므로 :root에 둔다 */
+       패널 폭과 지면 자리는 지면 밖의 알림(토스트)도 쓰므로 :root에 둔다 */
     :root {
       --memo-desk-gap: 32px;
       --memo-desk-edge: 56px; /* 지면 왼쪽 여백의 가장 작은 값 */
       /* 100vw - 920px: 지면 780 + 사이 32 + 왼쪽 여백 98 + 스크롤바 자리 10. 패널이 넓어지는 동안(창 1380–1560px)
          왼쪽 여백이 사이의 세 배쯤(98px)으로 머문다. 가장 좁은 460px에서도 서식 버튼이 한 줄에 들어간다 */
       --memo-desk-width: clamp(460px, calc(100vw - 920px), 640px);
+      /* 옆 패널을 열었을 때 지면의 왼쪽 끝과 폭. 패널에 자리를 내주고 남은 만큼이되, 열기 전 자리((100% - 780px) / 2)보다
+         오른쪽으로 가지 않고 780px를 넘지 않는다. 100%는 이 값을 쓰는 곳에서 풀린다 (.page-wrapper의 안쪽 여백과 화면에 고정한
+         알림 모두 스크롤바를 뺀 화면 폭이라 같은 자리가 나온다) */
+      --memo-sheet-left: clamp(var(--memo-desk-edge), calc(100% - var(--memo-desk-width) - var(--memo-desk-gap) - 780px), calc((100% - 780px) / 2));
+      --memo-sheet-width: min(780px, calc(100% - var(--memo-desk-width) - var(--memo-desk-gap) - var(--memo-sheet-left)));
     }
 
-    /* 오른쪽 안쪽 여백에 패널과 사이 자리를 두고, 왼쪽 안쪽 여백으로 지면을 놓는다.
-       왼쪽 여백은 패널에 자리를 내주고 남은 만큼이되, 열기 전 자리((100% - 780px) / 2)보다 오른쪽으로 가지 않는다 */
+    /* 오른쪽 안쪽 여백에 패널과 사이 자리를 두고, 왼쪽 안쪽 여백으로 지면을 놓는다 */
     .page-wrapper.is-memo-side {
       max-width: none;
       margin-inline: 0;
-      padding: 0 calc(var(--memo-desk-gap) + var(--memo-desk-width)) 0
-        clamp(var(--memo-desk-edge), calc(100% - var(--memo-desk-width) - var(--memo-desk-gap) - 780px), calc((100% - 780px) / 2));
+      padding: 0 calc(var(--memo-desk-gap) + var(--memo-desk-width)) 0 var(--memo-sheet-left);
     }
 
     /* 지면이 열기 전 자리에 머물 만큼 넓으면 남는 폭은 사이로 간다 (지면은 제 폭을 넘지 않는다) */
@@ -511,11 +514,15 @@
        (data-memo-desk). :has()로 고르면 :has()를 모르는 브라우저(Firefox 121 미만)에서 뒤의 문서가 넘어가고 알림이 꼬리를 덮는다 */
     html[data-memo-desk="full"] { overflow: hidden; }
 
-    /* 알림(토스트)은 화면 아래 가운데에 뜬다. 패널이 열려 있으면 패널 꼬리(저장 버튼, 글자 수, 초안 상태)를 덮지 않게 비켜 띄운다.
-       옆 패널: 패널을 뺀 왼쪽(지면 쪽)의 가운데. 아래·전체 화면 패널: 패널 꼬리 위 (키보드가 열려 있으면 그만큼 더 위) */
+    /* 알림(토스트)은 지면 가운데 아래에 뜬다. 패널이 열려 있으면 패널 꼬리(저장 버튼, 글자 수, 초안 상태, 저장 시각과 '올리기')를
+       덮지 않게 비켜 띄운다.
+       - 옆 패널: 높이는 그대로, 비킨 지면의 가운데. 패널을 뺀 왼쪽의 가운데로 두면 넓은 화면에서 지면 가운데보다 왼쪽으로 치우친다
+         (지면이 패널 쪽에 붙고 왼쪽 여백이 넓어서. 1920px에서 200px 남짓). 패널 가운데에는 띄우지 않는다: 그 높이에 꼬리가 있고,
+         좁은 패널(460–640px)에서 긴 알림은 두 줄로 꼬리 양 끝까지 덮는다 (예: 커밋 실패 알림이 그다음 누를 '올리기'를 5초 동안 가린다)
+       - 아래·전체 화면 패널: 패널이 화면 폭을 다 쓰니 가운데는 그대로 두고 패널 꼬리 위로 띄운다 (키보드가 열려 있으면 그만큼 더 위) */
     html[data-memo-desk="side"] .toast {
-      left: calc((100% - var(--memo-desk-width)) / 2);
-      max-width: calc(100% - var(--memo-desk-width) - 32px);
+      left: calc(var(--memo-sheet-left) + var(--memo-sheet-width) / 2);
+      max-width: calc(var(--memo-sheet-width) - 32px);
     }
 
     html[data-memo-desk="bottom"] .toast,
