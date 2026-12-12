@@ -1,7 +1,7 @@
 // node --test tests/ 로 돌린다 (설치할 것 없음)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeMemo, joinParts } from '../memo-merge.js';
+import { mergeMemo, joinParts, diffMemo } from '../memo-merge.js';
 
 const L = (...lines) => lines.join('\n');
 const base = L('## 핵심', '함수가 선언될 때의 스코프를 기억한다', '', '## 예시', '카운터', '', '## 헷갈린 점', 'var와 let');
@@ -153,4 +153,60 @@ test('두 쪽이 똑같이 고친 줄은 both로 표시하고, 같은 조각의 
   assert.deepEqual(mergeMemo(base, same, same).parts[0].marks.filter(Boolean), ['both']);
   const r = mergeMemo(base, `${base.replace('## 핵심', '## 핵심 정리')}\n- 내 줄`, base.replace('## 핵심', '## 핵심 요약'));
   for (const part of r.parts) if (part.kind === 'same') assert.equal(part.marks.length, part.lines.length);
+});
+
+// ---------- 변경 사항 (diffMemo) ----------
+
+// parts로 두 글을 다시 만들 수 있어야 한다 (지운 줄은 저장한 메모에만, 더한 줄은 지금 글에만 있다)
+const rebuild = (parts) => ({
+  before: parts.flatMap((p) => (p.kind === 'same' ? p.lines : p.removed)).join('\n'),
+  after: parts.flatMap((p) => (p.kind === 'same' ? p.lines : p.added)).join('\n'),
+});
+
+test('같은 글이면 바뀐 줄이 없고, 조각은 같은 줄 하나뿐이다', () => {
+  assert.deepEqual(diffMemo(base, base), { added: 0, removed: 0, parts: [{ kind: 'same', lines: base.split('\n'), oldStart: 0, newStart: 0 }] });
+  assert.deepEqual(diffMemo('', ''), { added: 0, removed: 0, parts: [] });
+});
+
+test('새 메모는 모든 줄을 더한 것이고, 비운 글은 모든 줄을 지운 것이다', () => {
+  assert.deepEqual(diffMemo('', L('a', 'b')), { added: 2, removed: 0, parts: [{ kind: 'change', removed: [], added: ['a', 'b'], oldStart: 0, newStart: 0 }] });
+  assert.deepEqual(diffMemo(L('a', 'b'), ''), { added: 0, removed: 2, parts: [{ kind: 'change', removed: ['a', 'b'], added: [], oldStart: 0, newStart: 0 }] });
+});
+
+test('고친 줄은 지운 줄 하나와 더한 줄 하나로 세고, 앞뒤 같은 줄의 번호를 두 글에서 따로 매긴다', () => {
+  const after = base.replace('카운터', '카운터, 모듈 패턴').replace('## 핵심', '## 핵심\n한 줄 요약');
+  const r = diffMemo(base, after);
+  assert.deepEqual([r.added, r.removed], [2, 1]);
+  assert.deepEqual(r.parts.filter((p) => p.kind === 'change').map(({ removed, added, oldStart, newStart }) => [removed, added, oldStart, newStart]), [
+    [[], ['한 줄 요약'], 1, 1],
+    [['카운터'], ['카운터, 모듈 패턴'], 4, 5],
+  ]);
+  // 더한 줄 뒤로는 지금 글의 줄 번호가 하나씩 밀린다
+  assert.deepEqual(r.parts.filter((p) => p.kind === 'same').map((p) => [p.oldStart, p.newStart]), [[0, 0], [1, 2], [5, 6]]);
+  assert.deepEqual(rebuild(r.parts), { before: base, after });
+});
+
+test('빈 줄만 바뀌어도 변경으로 센다', () => {
+  const r = diffMemo(L('a', 'b'), L('a', '', 'b'));
+  assert.deepEqual([r.added, r.removed], [1, 0]);
+  assert.deepEqual(rebuild(r.parts), { before: L('a', 'b'), after: L('a', '', 'b') });
+});
+
+test('무작위로 고친 글도 parts로 두 글을 그대로 다시 만들고, 센 줄 수가 조각의 줄 수와 같다 (무작위 500건)', () => {
+  let seed = 7;
+  const random = (n) => {
+    seed = (seed * 48271) % 2147483647; // 매번 같은 글이 나오도록 씨앗을 정한 난수
+    return seed % n;
+  };
+  const words = ['a', 'b', 'c', '', '- 항목', '## 제목'];
+  const make = () => Array.from({ length: random(12) }, () => words[random(words.length)]).join('\n');
+  for (let k = 0; k < 500; k++) {
+    const before = make();
+    const after = make();
+    const r = diffMemo(before, after);
+    assert.deepEqual(rebuild(r.parts), { before, after });
+    const changes = r.parts.filter((p) => p.kind === 'change');
+    assert.equal(r.added, changes.reduce((sum, p) => sum + p.added.length, 0));
+    assert.equal(r.removed, changes.reduce((sum, p) => sum + p.removed.length, 0));
+  }
 });

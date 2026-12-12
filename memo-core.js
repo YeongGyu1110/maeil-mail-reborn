@@ -516,9 +516,31 @@ function toBase64(text) {
   return btoa(binary);
 }
 
+// 커밋 메시지의 기본 첫 줄. exists: 저장소에 이미 {id}.md가 있는지 (있으면 수정, 없으면 추가)
+export const defaultCommitSummary = (id, title, exists) => `${exists ? '메모 수정' : '메모 추가'}: ${id.toUpperCase()} ${title}`.trim();
+
+// 저장소에 {id}.md가 있는지: true | false, 알 수 없으면 null. 커밋 창에 보일 기본 첫 줄('메모 추가'·'메모 수정')을 정하는 데 쓴다.
+// 커밋 창을 열기 전(연결 팝업을 열 수 없는 때)에 부르므로 이 기기에 보관한 토큰이 있을 때만 묻고, timeout 안에 답이 없으면 기다리지 않는다
+export function memoFileExists(id, { timeout = 1500 } = {}) {
+  const token = canCommit() && readStore('localStorage', githubTokenKey(account.user.uid));
+  if (!token) return Promise.resolve(null);
+  const lookup = githubApi(token, `/repos/${store.memoRepo.fullName}/contents/${id}.md`)
+    .then(() => true, (err) => (err.status === 404 ? false : null));
+  return Promise.race([lookup, new Promise((resolve) => setTimeout(() => resolve(null), timeout))]);
+}
+
+// 사용자가 정한 커밋 메시지 { summary: 첫 줄, description: 자세한 설명 }로 메시지를 만든다.
+// 첫 줄을 비워 두면 기본 첫 줄을 쓴다 (파일이 있는지는 커밋하는 순간에 알 수 있어 그때 정한다). git처럼 첫 줄과 설명 사이에 빈 줄을 둔다
+function commitMessageText(message, fallback) {
+  const summary = message?.summary?.trim() || fallback;
+  const description = message?.description?.trim();
+  return description ? `${summary}\n\n${description}` : summary;
+}
+
 // 메모를 선택한 저장소의 기본 브랜치에 {id}.md로 커밋한다. 커밋 작성자는 토큰 주인(사용자)이다.
 // 잔디는 기본 브랜치 커밋만 집계되므로 브랜치를 지정하지 않는다 (빈 저장소면 첫 커밋이 기본 브랜치를 만든다).
-async function commitMemo(token, id, text, title) {
+// message: 사용자가 정한 커밋 메시지 (commitMessageText). 없으면 기본 메시지
+async function commitMemo(token, id, text, title, message = null) {
   const path = `/repos/${store.memoRepo.fullName}/contents/${id}.md`;
 
   for (let attempt = 0; ; attempt++) {
@@ -533,7 +555,7 @@ async function commitMemo(token, id, text, title) {
       await githubApi(token, path, {
         method: 'PUT',
         body: {
-          message: `${sha ? '메모 수정' : '메모 추가'}: ${id.toUpperCase()} ${title}`.trim(),
+          message: commitMessageText(message, defaultCommitSummary(id, title, Boolean(sha))),
           content: toBase64(`${text}\n`),
           ...(sha && { sha }),
         },
@@ -719,7 +741,7 @@ export function willCommitMemo(id, rawText) {
 // 편집기 꼬리에 보여줄 GitHub 안내 (커밋하지 않으면 빈 문자열)
 export function memoCommitNote(id) {
   if (!canCommit()) return '';
-  return `저장하면 ${store.memoRepo.fullName}의 ${id}.md로 커밋돼요`;
+  return `저장하면 커밋 메시지를 정해 ${store.memoRepo.fullName}의 ${id}.md로 커밋해요`;
 }
 
 // 메모를 저장한다. 빈 글이면 메모를 지우고, GitHub에 커밋하는 계정이면 저장소의 {id}.md 파일도 지운다.
@@ -728,9 +750,10 @@ export function memoCommitNote(id) {
 //   메모만 다시 올릴 때(GitHub 재커밋)는 주지 않는다. 쓰던 초안은 그대로 둔다.
 // GitHub 토큰이 없으면 팝업을 열어야 하므로, 저장 버튼을 누른 직후(브라우저가 팝업을 허락하는 짧은 시간 안에) 불러야 한다.
 // 그 전에 기다릴 일이 있으면 누른 직후에 getGithubToken()을 불러 두고 githubToken으로 넘긴다.
-// title은 GitHub 커밋 메시지에 붙일 질문 제목이다. 돌려주는 saved는 계정(또는 이 브라우저)에 쓰는 데 성공했는지,
+// title은 GitHub 기본 커밋 메시지에 붙일 질문 제목이다. commitMessage는 사용자가 정한 커밋 메시지 { summary, description }다
+// (첫 줄을 비우면 기본 첫 줄을 쓴다. 메모를 지울 때는 쓰지 않는다). 돌려주는 saved는 계정(또는 이 브라우저)에 쓰는 데 성공했는지,
 // committed는 GitHub에 올렸는지(올리지 않았으면 null)다. 쓰지 못해도 메모는 이미 기록에 들어가 이 기기에 보관되고, 연결되면 다시 보낸다.
-export async function saveMemo(id, rawText, { title = '', dropDraft = false, githubToken = null } = {}) {
+export async function saveMemo(id, rawText, { title = '', dropDraft = false, githubToken = null, commitMessage = null } = {}) {
   const text = normalizeMemo(rawText);
   const changed = text !== (store.item(id).memo || '');
   const shouldCommit = willCommitMemo(id, text);
@@ -748,7 +771,7 @@ export async function saveMemo(id, rawText, { title = '', dropDraft = false, git
   // 토큰이 없으면 클릭 직후 팝업을 열어야 하므로 Firestore 저장과 GitHub 커밋(또는 파일 삭제)을 함께 시작한다
   let github = Promise.resolve();
   const token = () => githubToken || getGithubToken();
-  if (shouldCommit) github = token().then((value) => commitMemo(value, id, text, title));
+  if (shouldCommit) github = token().then((value) => commitMemo(value, id, text, title, commitMessage));
   else if (shouldRemoveFile) github = token().then((value) => deleteMemoFile(value, id, title));
   const [saved, committed] = await Promise.allSettled([write ? store.flush() : Promise.resolve(), github]);
 

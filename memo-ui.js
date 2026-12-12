@@ -1,8 +1,10 @@
 // 질문 화면의 메모 보기와 메모 편집기. 저장·불러오기는 memo-core.js가 하고, 여기서는 화면만 다룬다.
 // - createMemoPanel: 패널에서 메모를 마크다운으로 보여 주는 화면 ('편집'을 누르면 같은 패널이 편집기로 바뀐다)
-// - createMemoEditor: 작성 / 미리보기, 서식 버튼, 단축키, 목록 이어 쓰기를 갖춘 편집기
-import { MEMO_MAX, loadMarkdown, renderMarkdown, readStore, writeStore } from './memo-core.js';
-import { joinParts } from './memo-merge.js';
+// - createMemoEditor: 작성 / 미리보기, 서식 버튼, 단축키, 목록 이어 쓰기를 갖춘 편집기 (꼬리의 '+3 −1' 버튼으로 변경 사항을 본다)
+// - renderMemoDiff: 저장한 메모와 지금 글의 바뀐 줄 (편집기의 변경 사항 보기, 커밋 창)
+// - openCommitDialog: GitHub에 커밋하기 전에 커밋 메시지를 정하는 창
+import { MEMO_MAX, loadMarkdown, renderMarkdown, readStore, writeStore, normalizeMemo } from './memo-core.js';
+import { joinParts, diffMemo } from './memo-merge.js';
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const MOD = IS_MAC ? '⌘' : 'Ctrl'; // 단축키 안내에 쓰는 이름 (질문 화면의 확인 창도 쓴다)
@@ -107,9 +109,11 @@ export function createMemoPanel({ title = '메모', subtitle = '', onEdit = () =
 
 // ---------- 메모 편집기 ----------
 
-// 마지막으로 고른 보기: 'write' | 'preview' (이 브라우저에만 기억). 예전에 있던 '나란히'('split')가 남아 있으면 작성으로 연다
+// 마지막으로 고른 보기: 'write' | 'preview' (이 브라우저에만 기억). 예전에 있던 '나란히'('split')가 남아 있으면 작성으로 연다.
+// 변경 사항 보기('changes')는 저장하기 전에 잠깐 확인하는 화면이라 기억하지 않는다 (다음에 열면 바뀐 것이 없어 빈 화면이다)
 const MODE_KEY = 'maeil-memo-mode';
 const PREVIEW_DELAY = 120;
+const CHANGES_DELAY = 200; // 쓰는 동안 꼬리의 바뀐 줄 수를 다시 세는 간격 (긴 메모를 크게 고치면 비교가 잠깐 걸린다)
 
 const FORMATS = [
   { name: 'heading', label: '제목', icon: icon('<path d="M6 4v16"></path><path d="M18 4v16"></path><path d="M6 12h12"></path>') },
@@ -145,12 +149,13 @@ const LINE_PREFIX = {
 export function createMemoEditor({
   text = '',
   hasMemo = false, // 저장된 메모가 있는지 (비우면 지워진다고 알린다)
+  getMemo = () => '', // 저장된 메모 (변경 사항에서 지금 글과 비교한다. 그사이 기록이 바뀌어도 따라가도록 함수로 받는다)
   commitNote = '',
   ariaLabel = '메모',
   title = '메모', // 머리에 보이는 제목과 그 옆의 작은 글
   subtitle = '',
   onInput = () => {},
-  onSave = () => {}, // 저장 버튼은 onSave(), Ctrl+Enter는 onSave({ shortcut: true })로 부른다
+  onSave = () => {}, // 저장 버튼과 Ctrl+Enter (커밋할지 묻는 것은 화면이 정한다)
   onSaveDraft = () => {}, // Ctrl+S: 메모는 그대로 두고 초안만 저장한다. 편집기는 열어 둔다
   onCancel = () => {}, // 닫기 버튼, Esc
   onMore = () => {}, // 더보기 버튼 (누른 버튼을 넘긴다. 펼칠 목록은 화면이 그린다)
@@ -185,6 +190,9 @@ export function createMemoEditor({
       <div class="memo-pane-preview">
         <div class="memo-preview memo-md" aria-label="미리보기"></div>
       </div>
+      <div class="memo-pane-changes">
+        <div class="memo-changes" aria-label="변경 사항"></div>
+      </div>
     </div>
     <div class="memo-editor-foot">
       <div class="memo-editor-info">
@@ -193,6 +201,9 @@ export function createMemoEditor({
         <span class="memo-hint" aria-live="polite"></span>
       </div>
       <div class="memo-editor-buttons">
+        <button type="button" class="btn btn-sm memo-changes-btn" data-action="changes" aria-pressed="false" title="저장한 메모와 비교해 바뀐 줄 보기" hidden>
+          <span class="memo-diff-stat is-add" aria-hidden="true"></span><span class="memo-diff-stat is-del" aria-hidden="true"></span>
+        </button>
         <button type="button" class="btn btn-sm btn-icon memo-more-btn" data-action="more" aria-label="더보기" aria-haspopup="menu" aria-expanded="false" title="더보기">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3.5" y="10.5" width="3" height="3" rx="0.6"></rect><rect x="10.5" y="10.5" width="3" height="3" rx="0.6"></rect><rect x="17.5" y="10.5" width="3" height="3" rx="0.6"></rect></svg>
         </button>
@@ -204,12 +215,14 @@ export function createMemoEditor({
 
   const input = el.querySelector('.memo-input');
   const preview = el.querySelector('.memo-preview');
+  const changes = el.querySelector('.memo-changes');
   const count = el.querySelector('.memo-count');
   const draftState = el.querySelector('.memo-draft-state');
   const saveButton = el.querySelector('[data-action="save"]');
   const hint = el.querySelector('.memo-hint');
   const commit = el.querySelector('.memo-commit-note');
   const toolbar = el.querySelector('.memo-toolbar');
+  const changesButton = el.querySelector('[data-action="changes"]');
 
   // ----- 도구 모음: Tab으로 한 번만 멈추는 자리(tabIndex 0)는 마지막으로 머문 버튼 하나다 -----
   let toolbarCurrent = el.querySelector('.memo-format-btn'); // 처음 Alt+F10은 서식 버튼으로 간다
@@ -243,8 +256,8 @@ export function createMemoEditor({
   });
 
   toolbar.addEventListener('keydown', (e) => {
-    // 도구 모음에서 Esc는 작성 칸으로 돌아간다 (작성 칸이 없는 미리보기에서는 전처럼 편집 취소)
-    if (e.key === 'Escape' && mode !== 'preview') {
+    // 도구 모음에서 Esc는 작성 칸으로 돌아간다 (작성 칸이 없는 미리보기·변경 사항에서는 전처럼 편집 취소)
+    if (e.key === 'Escape' && mode === 'write') {
       e.preventDefault();
       e.stopPropagation();
       input.focus();
@@ -279,6 +292,8 @@ export function createMemoEditor({
   let pendingDraftSave = false; // 한글 조합 중에 누른 Ctrl+S
   let pendingPreviewToggle = false; // 한글 조합 중에 누른 Ctrl+Shift+P
   let savedMemo = hasMemo; // 저장된 메모가 있는지 (비우고 저장하면 지워진다고 알린다)
+  let modeBeforeChanges = 'write'; // 변경 사항을 열기 전에 보던 보기 (변경 사항을 끄면 돌아간다)
+  let changesTimer = 0;
 
   // ----- 보기 전환 -----
 
@@ -288,18 +303,30 @@ export function createMemoEditor({
     for (const button of el.querySelectorAll('.memo-mode')) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
+    changesButton.setAttribute('aria-pressed', String(mode === 'changes'));
     renderPreview();
+    renderChanges();
+    updateChangesButton();
     updateToolbarStop(); // 보기에 따라 숨는 버튼이 달라진다
     if (!focus) return;
-    // 미리보기에서는 작성 칸이 숨으므로 눌린 보기 버튼에 포커스를 둔다 (Esc, Ctrl+Enter, Ctrl+Shift+P가 계속 편집기에 닿게)
-    if (mode === 'preview') el.querySelector('.memo-mode[aria-pressed="true"]').focus({ focusVisible });
+    // 미리보기·변경 사항에서는 작성 칸이 숨으므로 그 보기를 연 버튼에 포커스를 둔다 (Esc, Ctrl+Enter, Ctrl+Shift+P가 계속 편집기에 닿게)
+    if (mode !== 'write') modeButton().focus({ focusVisible });
     else input.focus();
   }
 
+  // 작성 칸이 없는 보기에서 포커스를 둘 자리: 미리보기는 눌린 보기 버튼, 변경 사항은 꼬리의 '+3 −1' 버튼
+  const modeButton = () => (mode === 'changes' ? changesButton : el.querySelector('.memo-mode[aria-pressed="true"]'));
+
   function setMode(next, { focusVisible = false } = {}) {
+    if (next === 'changes' && mode !== 'changes') modeBeforeChanges = mode;
     mode = next;
-    writeStore('localStorage', MODE_KEY, next);
+    if (next !== 'changes') writeStore('localStorage', MODE_KEY, next);
     applyMode({ focus: true, focusVisible });
+  }
+
+  // 꼬리의 '+3 −1' 버튼: 변경 사항을 켜고 끈다. 끄면 그 전에 보던 보기(작성 · 미리보기)로 돌아간다
+  function toggleChanges() {
+    setMode(mode === 'changes' ? modeBeforeChanges : 'changes');
   }
 
   // Ctrl+Shift+P (맥은 Cmd+Shift+P): 미리보기를 켜고 끈다. GitHub 편집기의 작성·미리보기 전환과 같은 키다.
@@ -340,6 +367,34 @@ export function createMemoEditor({
     if (mode !== 'preview') return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(renderPreview, PREVIEW_DELAY);
+  }
+
+  // ----- 변경 사항: 저장된 메모와 지금 글을 줄 단위로 비교한다 (메모로 저장하면 바뀌는 줄) -----
+  // 꼬리의 '+3 −1' 버튼이 바뀐 줄 수를 늘 보여 주고, 누르면 본문에 바뀐 줄을 그린다. 도구 모음의 보기 전환에 두지 않는 까닭:
+  // 보기 버튼이 셋이면 옆 패널(가장 좁을 때 460px)에서 도구 모음이 한 줄에 들지 않아 두 줄이 되고, 그만큼 작성 칸이 줄어든다.
+  // 변경 사항 보기에서는 작성 칸이 숨어 글이 바뀌지 않으므로, 보기를 바꿀 때와 화면이 글을 바꿀 때(setText)만 다시 그린다
+
+  function renderChanges() {
+    if (mode !== 'changes') return;
+    renderMemoDiff(changes, normalizeMemo(getMemo()), normalizeMemo(input.value));
+  }
+
+  // 바뀐 줄이 있을 때만 버튼을 보인다 (변경 사항을 보는 중에는 돌아갈 수 있게 늘 보인다)
+  function updateChangesButton() {
+    clearTimeout(changesTimer);
+    const { added, removed } = diffMemo(normalizeMemo(getMemo()), normalizeMemo(input.value));
+    const [add, del] = changesButton.children;
+    add.textContent = `+${added}`;
+    del.textContent = `−${removed}`;
+    changesButton.setAttribute('aria-label', `변경 사항 보기, ${added}줄 더하고 ${removed}줄 지움`);
+    changesButton.hidden = !added && !removed && mode !== 'changes';
+    // 포커스가 있던 버튼이 숨으면 포커스가 페이지 처음으로 튕기므로, 지금 보기에서 쓰는 자리로 옮긴다
+    if (changesButton.hidden && document.activeElement === changesButton) (mode === 'write' ? input : modeButton()).focus();
+  }
+
+  function scheduleChangesButton() {
+    clearTimeout(changesTimer);
+    changesTimer = setTimeout(updateChangesButton, CHANGES_DELAY);
   }
 
   // 저장된 메모를 다 비우면 지워진다고 알린다 (그 밖에는 비워 두어 꼬리에 보이지 않는다)
@@ -492,7 +547,7 @@ export function createMemoEditor({
   // Tab과 Shift+Tab은 언제나 줄 단위로 움직여, Shift+Tab이 방금 누른 Tab을 그대로 되돌린다.
   // 커서가 줄 어디에 있든 줄 맨 앞의 들여쓰기만 바꾸고, 목록 항목이면 그 아래 하위 항목도 함께 옮긴다
   function indentLines(outdent) {
-    if (mode === 'preview') return;
+    if (mode !== 'write') return;
     const { selectionStart: s, selectionEnd: e, value } = input;
     const lineStart = value.lastIndexOf('\n', s - 1) + 1;
     const endAt = e > s && value[e - 1] === '\n' ? e - 1 : e;
@@ -562,7 +617,7 @@ export function createMemoEditor({
   }
 
   function applyFormat(name) {
-    if (mode === 'preview') return;
+    if (mode !== 'write') return;
     if (name === 'bold') wrap('**', '**', '굵은 글씨');
     else if (name === 'code') wrap('`', '`', '코드');
     else if (name === 'link') link();
@@ -616,6 +671,7 @@ export function createMemoEditor({
     const target = e.target.closest('button');
     if (!target || busy) return;
     if (target.dataset.mode) setMode(target.dataset.mode);
+    else if (target.dataset.action === 'changes') toggleChanges();
     else if (target.dataset.format) applyFormat(target.dataset.format);
     else if (target.dataset.action === 'save') onSave();
     else if (target.dataset.action === 'more') onMore(target);
@@ -661,7 +717,7 @@ export function createMemoEditor({
     if (e.isComposing || e.keyCode === 229) return; // 한글 조합 중인 키는 입력기에 맡긴다
     if (e.key === 'Enter' && mod) {
       e.preventDefault();
-      if (!busy) onSave({ shortcut: true });
+      if (!busy) onSave();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (!busy) onCancel();
@@ -694,7 +750,7 @@ export function createMemoEditor({
       onCancel();
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      onSave({ shortcut: true });
+      onSave();
     } else if (isShortcut(e, 's')) {
       onSaveDraft();
     }
@@ -721,6 +777,7 @@ export function createMemoEditor({
     updateCount();
     updateHint();
     schedulePreview();
+    scheduleChangesButton();
     onInput(input.value);
   });
 
@@ -735,8 +792,8 @@ export function createMemoEditor({
     },
     // keepSelection: 확인 창에서 '계속 쓰기'로 돌아올 때처럼, 커서를 끝으로 옮기지 않고 쓰던 자리로 돌아간다
     focus({ keepSelection = false } = {}) {
-      if (mode === 'preview') {
-        el.querySelector('.memo-mode[aria-pressed="true"]').focus();
+      if (mode !== 'write') {
+        modeButton().focus();
         return;
       }
       input.focus({ preventScroll: true });
@@ -750,6 +807,13 @@ export function createMemoEditor({
       updateCount();
       updateHint();
       renderPreview();
+      renderChanges();
+      updateChangesButton();
+    },
+    // 저장된 메모가 바뀌었을 때 (다른 곳에서 저장한 메모를 새로 읽었을 때) 변경 사항을 다시 비교한다
+    refreshChanges() {
+      renderChanges();
+      updateChangesButton();
     },
     setDraftState(textValue) {
       draftState.textContent = textValue;
@@ -767,6 +831,7 @@ export function createMemoEditor({
     },
     destroy() {
       clearTimeout(previewTimer);
+      clearTimeout(changesTimer);
     },
   };
 }
@@ -1026,4 +1091,226 @@ export function createConflictView({ parts, theirsLabel, onDone = () => {}, onCa
       if (first && line) file.scrollTop = Math.max(0, first.offsetTop - line.offsetHeight * 2);
     },
   };
+}
+
+// ---------- 변경 사항 ----------
+// 저장한 메모(before)와 지금 글(after)을 줄 단위로 비교해 container에 그린다 (편집기의 '변경 사항', 커밋 창).
+// GitHub의 변경 보기처럼 줄 번호 두 칸(저장한 메모 · 지금 글)을 두고, 지운 줄은 빨강(−), 더한 줄은 초록(+)으로 칠한다.
+// 고친 줄 안에서 달라진 낱말은 더 짙게 칠한다 (겹친 곳 고르기의 diffWords를 같이 쓴다).
+// 바뀌지 않은 줄은 변경 앞뒤로 DIFF_CONTEXT줄만 보이고 나머지는 접어 둔다 (누르면 그 자리에 펼친다).
+// stats: 맨 위에 '+3 −1' 한 줄을 둘지 (커밋 창은 접는 제목에 따로 보여 주므로 끈다). 돌려주는 값: { added, removed }
+const DIFF_CONTEXT = 3;
+const DIFF_SIGN = { add: '+', del: '−', same: '' };
+const DIFF_SR = { add: '더한 줄: ', del: '지운 줄: ', same: '' }; // 색과 기호를 못 보는 화면 읽기 도구에 알린다
+
+// '+3 −1' (화면 읽기 도구에는 '3줄 더하고 1줄 지움')
+export function diffStats(added, removed) {
+  const stats = document.createElement('span');
+  stats.className = 'memo-diff-stats';
+  const add = document.createElement('span');
+  add.className = 'memo-diff-stat is-add';
+  add.textContent = `+${added}`;
+  const del = document.createElement('span');
+  del.className = 'memo-diff-stat is-del';
+  del.textContent = `−${removed}`;
+  for (const node of [add, del]) node.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.className = 'sr-only';
+  label.textContent = `${added}줄 더하고 ${removed}줄 지움`;
+  stats.append(add, ' ', del, label);
+  return stats;
+}
+
+export function renderMemoDiff(container, before, after, { stats = true } = {}) {
+  const { added, removed, parts } = diffMemo(before, after);
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  if (!added && !removed) {
+    container.replaceChildren(make('p', 'memo-preview-note', before ? '저장한 메모와 같아요. 바뀐 줄이 없어요.' : '아직 쓴 내용이 없어요.'));
+    return { added, removed };
+  }
+
+  // 한 줄: 줄 번호 두 칸 + 기호 + 글. text가 토막 배열이면 달라진 낱말을 칠한다. 빈 줄도 높이를 지키도록 글 칸을 비워 두지 않는다
+  const row = (kind, oldNo, newNo, text) => {
+    const line = make('div', `memo-diff-line is-${kind}`);
+    const cell = make('span', 'memo-diff-text');
+    if (DIFF_SR[kind]) cell.append(make('span', 'sr-only', DIFF_SR[kind]));
+    if (Array.isArray(text)) {
+      for (const piece of text) cell.append(piece.changed ? make('mark', 'memo-diff-word', piece.text) : piece.text);
+      if (!text.length) cell.append('​');
+    } else {
+      cell.append(text === '' ? '​' : text);
+    }
+    // 줄 번호와 기호는 눈으로 보는 자리표다. 화면 읽기 도구가 번호 둘을 붙여 '66'처럼 읽지 않게 숨기고, 줄의 종류는 글 칸의 안내로 알린다
+    const old = make('span', 'memo-diff-num', oldNo ? String(oldNo) : '');
+    const next = make('span', 'memo-diff-num', newNo ? String(newNo) : '');
+    const sign = make('span', 'memo-diff-sign', DIFF_SIGN[kind]);
+    for (const node of [old, next, sign]) node.setAttribute('aria-hidden', 'true');
+    line.append(old, next, sign, cell);
+    return line;
+  };
+
+  // 접어 둔 같은 줄: 누르면 그 자리에 펼치고, 펼친 첫 줄로 포커스를 옮긴다 (누른 버튼이 사라져 포커스가 튕기지 않게)
+  const gap = (rows) => {
+    const button = make('button', 'memo-diff-gap', `바뀌지 않은 ${rows.length}줄 펼치기`);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      rows[0].tabIndex = -1;
+      button.replaceWith(...rows);
+      rows[0].focus({ preventScroll: true });
+    });
+    return button;
+  };
+
+  const file = make('div', 'memo-diff-file');
+  file.setAttribute('role', 'group');
+  file.setAttribute('aria-label', '저장한 메모와 바뀐 줄');
+  parts.forEach((part, index) => {
+    if (part.kind === 'same') {
+      const rows = part.lines.map((text, k) => row('same', part.oldStart + k + 1, part.newStart + k + 1, text));
+      // 맨 앞 조각은 뒤쪽만, 맨 뒤 조각은 앞쪽만, 가운데는 앞뒤를 남긴다. 접을 줄이 한 줄뿐이면 접지 않는다
+      const head = index === 0 ? 0 : DIFF_CONTEXT;
+      const tail = index === parts.length - 1 ? 0 : DIFF_CONTEXT;
+      if (rows.length - head - tail < 2) {
+        file.append(...rows);
+        return;
+      }
+      file.append(...rows.slice(0, head), gap(rows.slice(head, rows.length - tail)), ...rows.slice(rows.length - tail));
+      return;
+    }
+    const words = diffWords(part.removed, part.added);
+    part.removed.forEach((text, k) => file.append(row('del', part.oldStart + k + 1, null, words?.mine[k] ?? text)));
+    part.added.forEach((text, k) => file.append(row('add', null, part.newStart + k + 1, words?.theirs[k] ?? text)));
+  });
+
+  const nodes = [];
+  if (stats) {
+    const summary = make('p', 'memo-diff-summary');
+    summary.append(diffStats(added, removed), make('span', 'memo-diff-desc', before ? '저장한 메모와 비교' : '새 메모'));
+    nodes.push(summary);
+  }
+  container.replaceChildren(...nodes, file);
+  return { added, removed };
+}
+
+// ---------- 커밋 창 ----------
+// GitHub에 커밋하기 전에 커밋 메시지를 정한다 (GitHub 웹 편집기의 'Commit changes' 창과 같다).
+// 첫 줄(커밋 메시지)에는 기본 메시지를 채워 전부 골라 두어, 그대로 두거나 바로 덮어쓸 수 있다. 자세한 설명은 쓰고 싶을 때만 쓴다.
+// before가 문자열이면 바뀐 줄을 접어 두고 펼쳐 볼 수 있다 (renderMemoDiff). null이면(이미 저장한 메모를 다시 올릴 때) 보이지 않는다.
+// note: 바뀐 줄 아래에 덧붙이는 한 줄 (예: 아직 올리지 않은 메모를 올린다는 안내).
+// defaultSummary: 기본 첫 줄 (부른 쪽이 저장소에 파일이 있는지 짐작해 '메모 추가'·'메모 수정'을 고른다).
+// 돌려주는 값: { confirmed: 커밋을 눌렀는지, summary, description }. 첫 줄을 기본 메시지 그대로 두었거나 비웠으면 summary는 빈 문자열이다
+// (그때 '추가·수정'은 커밋하는 순간 저장소에 파일이 있는지 보고 다시 정한다). 취소해도 쓴 글을 돌려주어, 다음에 열 때 이어 쓰게 한다.
+// 커밋을 누르면 곧바로 끝나므로, 부른 쪽은 이어서 바로(기다리는 일 없이) GitHub 연결 팝업을 열 수 있다 (브라우저는 누른 직후에만 팝업을 허락한다)
+let commitDialogCount = 0;
+
+export function openCommitDialog({
+  title = 'GitHub에 커밋',
+  target = '', // 어디에 커밋하는지 (예: owner/repo · fe-1.md)
+  defaultSummary,
+  summary = '',
+  description = '',
+  before = null,
+  after = '',
+  note = '',
+  cancelLabel = '취소',
+}) {
+  const uid = ++commitDialogCount;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'confirm-dialog memo-commit-dialog';
+  dialog.setAttribute('aria-labelledby', `memo-commit-title-${uid}`);
+  dialog.innerHTML = `
+    <form class="memo-commit-form" novalidate>
+      <h2 id="memo-commit-title-${uid}"></h2>
+      <p class="memo-commit-target"></p>
+      <details class="memo-commit-changes" hidden>
+        <summary><span class="memo-commit-changes-label">바뀐 줄 보기</span></summary>
+        <div class="memo-commit-diff"></div>
+      </details>
+      <p class="memo-commit-extra" hidden></p>
+      <label class="memo-commit-field">
+        <span class="memo-commit-label">커밋 메시지</span>
+        <input type="text" class="memo-commit-input" name="summary" maxlength="200" autocomplete="off" spellcheck="false" enterkeyhint="next">
+      </label>
+      <label class="memo-commit-field">
+        <span class="memo-commit-label">자세한 설명 <span class="memo-commit-optional">(선택)</span></span>
+        <textarea class="memo-commit-input" name="description" rows="3" maxlength="2000" spellcheck="false" placeholder="무엇을 왜 고쳤는지 덧붙여 보세요"></textarea>
+      </label>
+      <div class="confirm-buttons">
+        <button type="button" class="btn" data-answer="cancel"></button>
+        <button type="button" class="btn btn-primary" data-answer="commit" title="커밋 (${MOD}+Enter)">커밋</button>
+      </div>
+    </form>`;
+  const form = dialog.querySelector('form');
+  const summaryInput = form.elements.summary;
+  const descriptionInput = form.elements.description;
+  dialog.querySelector('h2').textContent = title;
+  const targetLine = dialog.querySelector('.memo-commit-target');
+  targetLine.textContent = target;
+  targetLine.hidden = !target;
+  dialog.querySelector('[data-answer="cancel"]').textContent = cancelLabel;
+  summaryInput.placeholder = defaultSummary; // 비우고 커밋하면 이 기본 메시지로 커밋한다
+  summaryInput.value = summary || defaultSummary;
+  descriptionInput.value = description;
+
+  if (typeof before === 'string') {
+    const details = dialog.querySelector('.memo-commit-changes');
+    const { added, removed } = renderMemoDiff(dialog.querySelector('.memo-commit-diff'), before, after, { stats: false });
+    if (added || removed) {
+      details.hidden = false;
+      details.querySelector('summary').append(diffStats(added, removed));
+    }
+  }
+  const extra = dialog.querySelector('.memo-commit-extra');
+  extra.textContent = note;
+  extra.hidden = !note;
+
+  return new Promise((resolve) => {
+    let confirmed = false;
+    const commit = () => {
+      confirmed = true;
+      dialog.close();
+    };
+    // 커밋은 '커밋' 버튼과 Ctrl+Enter(맥은 Cmd+Enter)로만 한다. 이 창은 편집기의 Ctrl+Enter로도 열리는데, 쓰다가 잘못 누른 키라면
+    // 손은 계속 메모를 쓰는 중이다. 이어 친 글이 첫 줄을 덮어쓰고 다음 Enter로 커밋되지 않도록, 첫 줄에서 Enter를 누르면
+    // (폼의 암묵적 제출) 커밋하지 않고 자세한 설명으로 넘어간다. 한글 조합을 끝내는 Enter도 이 길로 오므로 키 이벤트 대신 제출을 막는다
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (dialog.open && document.activeElement === summaryInput) descriptionInput.focus();
+    });
+    dialog.querySelector('[data-answer="commit"]').addEventListener('click', commit);
+    dialog.querySelector('[data-answer="cancel"]').addEventListener('click', () => dialog.close());
+    // Ctrl+Enter는 창을 연 뒤 Ctrl(Cmd)을 한 번이라도 뗐거나 새로 눌렀을 때만 커밋한다. 창을 연 Ctrl+Enter에서 손을 떼지 않은 채
+    // Enter를 또 누르거나(줄을 바꾸려다 잘못 누른 키를 이어 누르는 등) 키를 누르고 있어 반복되는 입력으로는 커밋하지 않는다.
+    // 뗀 것은 Ctrl 없이 온 키·포인터 입력(Ctrl을 뗄 때의 keyup 포함)으로, 새로 누른 것은 반복이 아닌 Ctrl 입력으로 안다
+    // (누르고 있는 Ctrl은 반복 입력으로만 오고, 맥은 Cmd를 반복해 보내지 않는다)
+    let modifierFresh = false;
+    const watchModifier = (e) => {
+      if (!e.ctrlKey && !e.metaKey) modifierFresh = true;
+      else if ((e.key === 'Control' || e.key === 'Meta') && !e.repeat) modifierFresh = true;
+    };
+    dialog.addEventListener('keyup', watchModifier);
+    dialog.addEventListener('pointerdown', watchModifier);
+    dialog.addEventListener('keydown', (e) => {
+      watchModifier(e);
+      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+      e.preventDefault();
+      if (modifierFresh && !e.repeat) commit();
+    });
+    // 확인 창과 달리 바깥을 눌러도 닫지 않는다 (설명을 쓰다 글자를 고르며 창 밖에서 손을 떼도 닫히지 않게). Esc와 버튼으로 닫는다
+    dialog.addEventListener('close', () => {
+      const typed = summaryInput.value.trim();
+      dialog.remove();
+      resolve({ confirmed, summary: typed === defaultSummary ? '' : typed, description: descriptionInput.value.trim() });
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    summaryInput.focus();
+    summaryInput.select();
+  });
 }
