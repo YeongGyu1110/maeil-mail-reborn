@@ -771,7 +771,10 @@
 .memo-diff-stat.is-add { color: var(--primary); }
 .memo-diff-stat.is-del { color: var(--danger); }
 
+/* position: 줄마다 둔 화면 읽기 도구용 안내(.sr-only, 절대 위치)의 기준을 이 상자로 잡는다. 그러지 않으면 기준이 커밋 창(dialog)이 되어,
+   바뀐 줄 상자의 스크롤 안에 갇히지 않고 창의 스크롤 범위를 늘린다 (바뀐 줄이 많으면 창에 빈 곳까지 넘기는 스크롤바가 생긴다) */
 .memo-diff-file {
+  position: relative;
   overflow: hidden;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
@@ -893,12 +896,13 @@
 .memo-commit-changes[open] > summary::before { transform: rotate(45deg); }
 .memo-commit-changes-label { font-weight: 600; }
 
+/* 스크롤바는 base.css의 얇고 각진 막대를 그대로 쓴다. scrollbar-width를 주면 Chrome(121부터)은 ::-webkit-scrollbar 꾸밈을
+   무시하고 브라우저 기본 막대를 그리므로 주지 않는다 */
 .memo-commit-diff {
   max-height: min(280px, 36vh);
   margin-top: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .confirm-dialog .memo-commit-extra {
