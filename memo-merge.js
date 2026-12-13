@@ -157,6 +157,37 @@ export function mergeMemo(base, mine, theirs) {
 }
 
 /**
+ * 저장한 메모(before)를 지금 글(after)로 바꾼 줄 변경. 편집기의 '변경 사항'과 커밋 창에서 무엇이 바뀌었는지 보여 준다.
+ * 돌려주는 값:
+ *   added, removed: 더한 줄 수, 지운 줄 수 (고친 줄은 지운 줄 하나와 더한 줄 하나로 센다. git과 같다)
+ *   parts: 차례대로 { kind: 'same', lines, oldStart, newStart } 또는 { kind: 'change', removed, added, oldStart, newStart }
+ *          removed·added는 그 자리에서 지운 줄과 더한 줄이다 (한쪽은 비어 있을 수 있다).
+ *          oldStart·newStart는 조각 첫 줄이 저장한 메모와 지금 글에서 몇째 줄인지다 (0부터 센다)
+ */
+export function diffMemo(before, after) {
+  const a = toLines(before);
+  const b = toLines(after);
+  const parts = [];
+  let added = 0;
+  let removed = 0;
+  let i = 0;
+  let j = 0;
+  for (const h of diffLines(a, b)) {
+    // 변경 사이의 줄은 두 글에서 같으므로, 두 글의 줄 번호가 같은 만큼 나아간다
+    if (h.aStart > i) parts.push({ kind: 'same', lines: a.slice(i, h.aStart), oldStart: i, newStart: j });
+    const gone = a.slice(h.aStart, h.aEnd);
+    const come = b.slice(h.bStart, h.bEnd);
+    parts.push({ kind: 'change', removed: gone, added: come, oldStart: h.aStart, newStart: h.bStart });
+    removed += gone.length;
+    added += come.length;
+    i = h.aEnd;
+    j = h.bEnd;
+  }
+  if (i < a.length) parts.push({ kind: 'same', lines: a.slice(i), oldStart: i, newStart: j });
+  return { added, removed, parts };
+}
+
+/**
  * 충돌마다 고른 것으로 글을 만든다. choose(part, index)는 'mine' | 'theirs' | 'both'를 돌려준다 (both는 내 글 다음에 다른 곳의 글).
  */
 export function joinParts(parts, choose) {
