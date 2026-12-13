@@ -3,7 +3,7 @@
 // - createMemoEditor: 작성 / 미리보기, 서식 버튼, 단축키, 목록 이어 쓰기를 갖춘 편집기 (꼬리의 '+3 −1' 버튼으로 변경 사항을 본다)
 // - renderMemoDiff: 저장한 메모와 지금 글의 바뀐 줄 (편집기의 변경 사항 보기, 커밋 창)
 // - openCommitDialog: GitHub에 커밋하기 전에 커밋 메시지를 정하는 창
-import { MEMO_MAX, loadMarkdown, renderMarkdown, readStore, writeStore, normalizeMemo } from './memo-core.js';
+import { MEMO_MAX, loadMarkdown, renderMarkdown, normalizeMemo } from './memo-core.js';
 import { joinParts, diffMemo } from './memo-merge.js';
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -109,9 +109,6 @@ export function createMemoPanel({ title = '메모', subtitle = '', onEdit = () =
 
 // ---------- 메모 편집기 ----------
 
-// 마지막으로 고른 보기: 'write' | 'preview' (이 브라우저에만 기억). 예전에 있던 '나란히'('split')가 남아 있으면 작성으로 연다.
-// 변경 사항 보기('changes')는 저장하기 전에 잠깐 확인하는 화면이라 기억하지 않는다 (다음에 열면 바뀐 것이 없어 빈 화면이다)
-const MODE_KEY = 'maeil-memo-mode';
 const PREVIEW_DELAY = 120;
 const CHANGES_DELAY = 200; // 쓰는 동안 꼬리의 바뀐 줄 수를 다시 세는 간격 (긴 메모를 크게 고치면 비교가 잠깐 걸린다)
 
@@ -283,7 +280,9 @@ export function createMemoEditor({
   el.querySelector('.memo-editor-title').textContent = title;
   el.querySelector('.memo-editor-sub').textContent = subtitle;
 
-  let mode = readStore('localStorage', MODE_KEY) === 'preview' ? 'preview' : 'write';
+  // 보기: 'write' | 'preview' | 'changes'. 편집기는 늘 작성으로 연다. 고치려고 연 것이니, 지난번에 미리보기로 닫았더라도 바로 쓸 수 있어야 한다
+  //   (예전에는 고른 보기를 이 브라우저에 기억해, 미리보기로 닫으면 다음에도 미리보기로 열려 작성으로 한 번 더 바꿔야 했다)
+  let mode = 'write';
   let previewTimer = 0;
   let previewRun = 0;
   let busy = false;
@@ -320,7 +319,6 @@ export function createMemoEditor({
   function setMode(next, { focusVisible = false } = {}) {
     if (next === 'changes' && mode !== 'changes') modeBeforeChanges = mode;
     mode = next;
-    if (next !== 'changes') writeStore('localStorage', MODE_KEY, next);
     applyMode({ focus: true, focusVisible });
   }
 
