@@ -1965,7 +1965,8 @@
     }
 
     // ---------- 질문 행 ----------
-    // 행 전체가 질문 화면으로 가는 링크다. 메모가 있으면 한 줄로 보여주고, 누르면 질문 화면의 메모로 바로 간다
+    // 행 전체가 질문 화면으로 가는 링크다. 메모가 있으면 한 줄로 보여주고, 누르면 질문 화면에서 메모를 바로 연다.
+    // 초안이 있으면 '초안'을 두고, 누르면 질문 화면에서 초안을 편집기에 바로 연다 (#draft)
 
     const questionUrl = (id, hash = '') => `questions/?q=${id}${hash}`;
 
@@ -1981,7 +1982,7 @@
       memo.href = questionUrl(q.id, '#memo');
       memo.setAttribute('aria-label', `${q.id.toUpperCase()} 메모 보기`);
       const draft = row.querySelector('.q-draft');
-      draft.href = questionUrl(q.id, '#memo');
+      draft.href = questionUrl(q.id, '#draft');
       draft.setAttribute('aria-label', `${q.id.toUpperCase()} 초안 이어 쓰기`);
       return row;
     }

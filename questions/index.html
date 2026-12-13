@@ -708,7 +708,7 @@
         </h1>
         <div id="doc-status" class="doc-status" hidden>
           <a id="status-level" class="level-badge" href="#study" title="학습 기록으로 이동"></a>
-          <a id="status-memo" class="status-memo" href="#memo" title="내 메모로 이동" hidden>
+          <a id="status-memo" class="status-memo" href="#memo" title="내 메모 열기" hidden>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 20h9"></path>
               <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
@@ -964,7 +964,7 @@
 
     document.getElementById('btn-share').addEventListener('click', async () => {
       try {
-        // 메모로 바로 가는 주소(#memo)는 빼고 질문 주소만 복사한다
+        // 메모·초안으로 바로 가는 주소(#memo, #draft)는 빼고 질문 주소만 복사한다
         await navigator.clipboard.writeText(location.href.split('#')[0]);
         showToast('질문 주소가 복사되었습니다.');
       } catch (e) {
@@ -1154,15 +1154,19 @@
       showToast(starred ? '별표했어요. 질문 목록에서 별표만 모아 볼 수 있어요.' : '별표를 해제했어요.');
     }
 
-    // 제목 아래: 지금 이해도와 메모가 있는지. 누르면 학습 기록으로 내려간다.
+    // 제목 아래: 지금 이해도와 메모가 있는지. 이해도를 누르면 학습 기록으로 내려가고, '내 메모'를 누르면 패널을 연다.
     // 처음 여는 질문은 거의 다 미학습이라 그때는 아무것도 보이지 않는다 (질문 목록과 같다)
     function renderStatus() {
       const level = store.level(question.id);
       els.statusLevel.dataset.level = level;
       els.statusLevel.textContent = LEVEL_LABELS[level];
       els.statusLevel.hidden = level === 'new';
-      els.statusMemo.hidden = !item().memo && !draftOf(question.id);
-      els.statusMemo.title = item().memo ? '내 메모 열기' : '내 메모로 이동';
+      // '내 메모'는 패널을 연다 (openMemoFor). 초안이 있으면 이어 쓰도록 편집기를, 메모만 있으면 메모 보기를 연다.
+      // 주소도 그에 맞춰 두어, 새 탭으로 열어도 같은 것이 열린다 (scrollToHash)
+      const draft = Boolean(draftOf(question.id));
+      els.statusMemo.hidden = !item().memo && !draft;
+      els.statusMemo.setAttribute('href', draft ? '#draft' : '#memo');
+      els.statusMemo.title = draft ? '초안 이어 쓰기' : '내 메모 열기';
       els.docStatus.hidden = els.statusLevel.hidden && els.statusMemo.hidden;
     }
 
@@ -1489,7 +1493,7 @@
       els.memoDesk.replaceChildren(memoPanel.el);
     }
 
-    // 메모를 연다 (제목 옆 버튼, 제목 아래 '내 메모', 질문 목록의 메모 링크로 들어왔을 때).
+    // 메모를 연다 (제목 옆 버튼, 그리고 openMemoFor를 거쳐 제목 아래 '내 메모'와 질문 목록의 메모 링크로 들어왔을 때).
     // 메모가 있으면 패널에 메모 보기를, 없으면 편집기를 연다. 이미 열려 있으면 그리로 간다
     function openMemo() {
       if (editor || !item().memo) {
@@ -1502,6 +1506,14 @@
         renderMemoPanel();
       }
       memoPanel.focus();
+    }
+
+    // 제목 아래 '내 메모'와 질문 목록의 메모·초안 링크가 가리키는 것을 연다.
+    // '#draft'(초안 이어 쓰기)는 초안이 있으면 편집기를 바로 연다. 쓰던 글을 이어 쓰러 왔으니 메모 자리로 내려가거나 메모 보기를 거치지 않는다.
+    // '#memo'(메모 보기)와 초안이 없는 '#draft'는 openMemo를 따른다 (메모가 있으면 메모 보기, 없으면 편집기)
+    function openMemoFor(hash) {
+      if (hash === '#draft' && draftOf(question.id)) openEditor();
+      else openMemo();
     }
 
     // 제목 옆 버튼('메모 보기'·'메모 쓰기')은 패널을 여닫는다 (aria-expanded로 열렸는지 알린다).
@@ -2100,15 +2112,14 @@
       window.visualViewport?.addEventListener('resize', fitDeskToViewport);
       window.visualViewport?.addEventListener('scroll', fitDeskToViewport);
 
-      // 제목 아래 상태를 누르면 부드럽게 내려간다 (주소에 #memo 등을 남겨 새로고침해도 그 자리로 온다)
+      // 제목 아래 이해도를 누르면 학습 기록으로 부드럽게 내려간다 (주소에 #study를 남겨 새로고침해도 그 자리로 온다)
       els.docStatus.addEventListener('click', (e) => {
         const link = e.target.closest('a[href^="#"]');
         if (!link) return;
         e.preventDefault();
-        // 메모가 있으면 '내 메모'는 아래로 내려가지 않고 패널에 메모를 연다 (읽던 답변 옆에서 본다).
-        // 초안만 있으면 메모 자리로 내려가 초안 알림('이어 쓰기')을 보인다
-        if (link === els.statusMemo && item().memo) {
-          openMemo();
+        // '내 메모'는 아래로 내려가지 않고 패널을 연다 (읽던 답변 옆에서 본다). 초안이 있으면 편집기, 메모만 있으면 메모 보기다
+        if (link === els.statusMemo) {
+          openMemoFor(link.hash);
           return;
         }
         history.replaceState(null, '', link.hash);
@@ -2153,15 +2164,17 @@
       });
     }
 
-    // 질문 목록의 메모 한 줄(#memo)이나 제목 아래 상태(#study)로 들어왔으면 그 자리로 내려간다
+    // 질문 목록의 메모 한 줄(#memo)·초안(#draft)이나 제목 아래 상태(#study)로 들어왔으면 그 자리로 내려간다
     function scrollToHash() {
-      const target = { '#memo': els.memoBlock, '#study': els.study }[location.hash];
+      const hash = location.hash;
+      const target = { '#memo': els.memoBlock, '#draft': els.memoBlock, '#study': els.study }[hash];
       if (!target) return;
-      // 메모를 보러 온 사람에게는 패널에 메모를 열어 준다. 답변을 처음부터 메모와 나란히 보도록,
-      // 브라우저가 주소의 #memo를 따라 내려가 둔 문서 맨 아래(메모 자리에는 한 줄만 있다) 대신 맨 위로 올린다
-      if (location.hash === '#memo' && item().memo) {
+      // 메모를 보러 온 사람에게는 메모 보기를, 초안을 이어 쓰러 온 사람에게는 편집기를 패널에 열어 준다 (openMemoFor).
+      // 답변을 처음부터 패널과 나란히 보도록, 브라우저가 주소를 따라 내려가 둔 문서 맨 아래(메모 자리에는 한 줄만 있다) 대신 맨 위로 올린다.
+      // 메모도 초안도 없으면(다른 곳에서 지웠으면) 메모 자리로 내려가 안내 한 줄과 '메모 쓰기'를 보인다
+      if ((hash === '#memo' || hash === '#draft') && (item().memo || draftOf(question.id))) {
         window.scrollTo({ top: 0, behavior: 'instant' });
-        openMemo();
+        openMemoFor(hash);
         return;
       }
       requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
