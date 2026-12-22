@@ -141,6 +141,15 @@ const LINE_PREFIX = {
   quote: { match: /^>\s?/, strip: null },
 };
 
+// 괄호 자동 완성 · 선택 감싸기 (웹 이슈 #37):
+// 여는 괄호를 치면 닫는 괄호를 함께 넣고, 글을 골라 둔 채 괄호·따옴표·강조 기호를 치면 고른 글을 그 짝으로 감싼다.
+// 따옴표와 강조 기호는 홀로 쓰는 일이 많아(it's, 2*3, snake_case) 자동으로 닫지 않고 감쌀 때만 쓴다
+const AUTO_CLOSE = { '(': ')', '[': ']', '{': '}' };
+const SURROUND = { ...AUTO_CLOSE, '"': '"', "'": "'", '`': '`', '*': '*', '_': '_', '~': '~' };
+const OPEN_OF = { ')': '(', ']': '[', '}': '{' };
+// 커서 바로 뒤가 이런 글자(또는 줄 끝)일 때만 닫는 괄호를 넣는다. 글자 앞에서 치면 그 글자를 감싸려는 것이라 하나만 넣는다
+const CLOSE_BEFORE = /[\s)\]}>.,;:!?'"`*_~]/;
+
 // 편집기의 바깥 동작(저장, 초안 저장, 닫기, 더보기, 입력할 때)은 화면이 넘겨준다.
 // 메모를 지우는 것도 저장이다: 비운 채 저장하면 화면이 지울지 묻고 지운다
 export function createMemoEditor({
@@ -424,6 +433,7 @@ export function createMemoEditor({
       return false;
     }
     input.setSelectionRange(start, end);
+    ownEdits++; // 이 고침의 input은 건너뛰고, 자동으로 넣은 닫는 괄호는 아래에서 바로 옮긴다 (movePairs)
     const done = replacement
       ? document.execCommand('insertText', false, replacement)
       : document.execCommand('delete');
@@ -431,6 +441,7 @@ export function createMemoEditor({
       input.setRangeText(replacement, start, end, 'end');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    shiftPairs(start, end, replacement.length);
     input.setSelectionRange(selStart, selEnd);
     return true;
   }
@@ -663,6 +674,94 @@ export function createMemoEditor({
     if (replaceRange(s, s, insert, s + insert.length)) autoItem = { start: s + 1, text: match[1] + marker };
   }
 
+  // ----- 괄호 자동 완성 · 선택 감싸기 -----
+  // 휴대폰 자판(한글 입력 포함)은 keydown에 어떤 글자인지 알려주지 않으므로(key가 'Unidentified', keyCode 229),
+  // 글자가 들어오기 직전의 beforeinput에서 본다. 고친 글은 replaceRange로 넣어 Ctrl+Z 한 번에 되돌린다.
+  // 자동으로 넣은 닫는 괄호는 기억해 두었다가 (VS Code와 같이)
+  //   - 그 앞에서 같은 괄호를 치면 하나 더 넣지 않고 넘어가고,
+  //   - 빈 짝 '(|)'에서 지우면 짝째 지운다.
+  // 직접 친 닫는 괄호는 기억하지 않아, 그 앞에서 괄호를 쳐도 늘 새로 들어간다
+  let pairs = []; // 자동으로 넣은 닫는 괄호 { at: 위치, char } (앞에서 글을 고치면 따라 옮긴다)
+  let edit = null; // 브라우저가 넣는 입력이 고치는 자리 { start, end, length: 고치기 전 글 길이, type } (beforeinput에서 적는다)
+  // replaceRange가 넣고 아직 input이 오지 않은 고침 수. 그 고침은 replaceRange가 괄호 자리를 바로 옮기므로 input에서는 건너뛴다.
+  // beforeinput 안에서 넣은 글(execCommand)의 input은 그 입력이 끝난 뒤로 미뤄져 오므로, input에서 옮기면 자리가 어긋난다
+  let ownEdits = 0;
+
+  function autoPair(e) {
+    if (e.isComposing || mode !== 'write') return;
+    const { selectionStart: s, selectionEnd: end, value } = input;
+    if (e.inputType === 'deleteContentBackward') {
+      const pair = s === end && pairs.find((p) => p.at === s);
+      if (!pair || value[s - 1] !== OPEN_OF[pair.char] || value[s] !== pair.char) return;
+      e.preventDefault();
+      replaceRange(s - 1, s + 1, '', s - 1);
+      return;
+    }
+    if (e.inputType !== 'insertText' || !e.data || [...e.data].length !== 1) return;
+    const ch = e.data;
+    // 고른 글을 감싼다. 감싼 뒤에도 안의 글을 골라 두어, 한 번 더 치면 겹쳐 감싼다 (*를 두 번 치면 **굵게**)
+    if (s !== end) {
+      const close = SURROUND[ch];
+      if (!close || value.length + 2 > MEMO_MAX) return; // 넘치면 브라우저에 맡긴다 (고른 글을 그 글자로 바꾼다)
+      e.preventDefault();
+      replaceRange(s, end, ch + value.slice(s, end) + close, s + 1, end + 1);
+      return;
+    }
+    // 자동으로 넣은 닫는 괄호 앞에서 같은 괄호를 치면 넘어간다
+    const pair = pairs.find((p) => p.at === s && p.char === ch);
+    if (pair && value[s] === ch) {
+      e.preventDefault();
+      pairs = pairs.filter((p) => p !== pair);
+      input.setSelectionRange(s + 1, s + 1);
+      return;
+    }
+    const close = AUTO_CLOSE[ch];
+    if (!close) return;
+    if ((value[s] && !CLOSE_BEFORE.test(value[s])) || value[s - 1] === '\\') return; // 글자 앞, \( 처럼 기호를 그대로 쓸 때
+    if (value.length + 2 > MEMO_MAX) return;
+    e.preventDefault();
+    if (replaceRange(s, s, ch + close, s + 1)) pairs.push({ at: s + 1, char: close });
+  }
+
+  // [start, end)를 inserted자로 바꿨을 때 기억해 둔 닫는 괄호를 옮긴다: 고친 자리 앞이면 그대로, 뒤면 늘거나 준 만큼, 고친 자리 안이면 잊는다
+  function shiftPairs(start, end, inserted) {
+    if (!pairs.length) return;
+    const delta = inserted - (end - start);
+    pairs = pairs
+      .map((p) => (p.at < start ? p : p.at >= end ? { ...p, at: p.at + delta } : null))
+      .filter((p) => p && input.value[p.at] === p.char);
+  }
+
+  // input: 브라우저가 넣은 글이면 beforeinput에서 적어 둔 자리로 닫는 괄호를 옮긴다. 어디를 고쳤는지 모르면 다 잊는다
+  function movePairs() {
+    const change = edit;
+    edit = null;
+    if (ownEdits) {
+      ownEdits--;
+      return;
+    }
+    if (!pairs.length) return;
+    if (!change) {
+      pairs = [];
+      return;
+    }
+    const delta = input.value.length - change.length;
+    let { start, end } = change;
+    // 커서만 둔 채 지웠으면(Backspace, Delete, 한글 조합 중 지우기) 지운 칸은 커서 앞(Delete면 뒤)이다
+    if (start === end && delta < 0) {
+      if (/Forward/.test(change.type || '')) end = start - delta;
+      else start = end + delta;
+    }
+    shiftPairs(start, end, end - start + delta);
+  }
+
+  // 브라우저가 글을 넣기 직전: 고칠 자리를 적어 두고(movePairs), 목록 이어 쓰기와 괄호를 처리한다
+  function beforeInput(e) {
+    edit = { start: input.selectionStart, end: input.selectionEnd, length: input.value.length, type: e.inputType };
+    continueList(e);
+    if (!e.defaultPrevented) autoPair(e);
+  }
+
   // ----- 이벤트 -----
 
   el.addEventListener('click', (e) => {
@@ -754,7 +853,7 @@ export function createMemoEditor({
     }
   });
 
-  input.addEventListener('beforeinput', continueList);
+  input.addEventListener('beforeinput', beforeInput);
 
   input.addEventListener('compositionend', () => {
     if (pendingDraftSave) {
@@ -772,6 +871,7 @@ export function createMemoEditor({
   });
 
   input.addEventListener('input', () => {
+    movePairs();
     updateCount();
     updateHint();
     schedulePreview();
@@ -802,6 +902,7 @@ export function createMemoEditor({
     getText: () => input.value,
     setText(value) {
       input.value = value;
+      pairs = []; // 글을 통째로 바꿨으니 기억해 둔 닫는 괄호의 자리도 맞지 않는다
       updateCount();
       updateHint();
       renderPreview();
