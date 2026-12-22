@@ -1180,6 +1180,9 @@ export function renderMemoDiff(container, before, after, { stats = true } = {}) 
   const file = make('div', 'memo-diff-file');
   file.setAttribute('role', 'group');
   file.setAttribute('aria-label', '저장한 메모와 바뀐 줄');
+  // 줄 번호 칸은 가장 큰 줄 번호의 자릿수만큼만 둔다 (memo.css의 --diff-num-width)
+  const lastLine = Math.max(before.split('\n').length, after.split('\n').length);
+  file.style.setProperty('--diff-digits', String(String(lastLine).length));
   parts.forEach((part, index) => {
     if (part.kind === 'same') {
       const rows = part.lines.map((text, k) => row('same', part.oldStart + k + 1, part.newStart + k + 1, text));
