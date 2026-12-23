@@ -150,6 +150,12 @@ const OPEN_OF = { ')': '(', ']': '[', '}': '{' };
 // 커서 바로 뒤가 이런 글자(또는 줄 끝)일 때만 닫는 괄호를 넣는다. 글자 앞에서 치면 그 글자를 감싸려는 것이라 하나만 넣는다
 const CLOSE_BEFORE = /[\s)\]}>.,;:!?'"`*_~]/;
 
+// 한글 조합 중에 누른 Tab (웹 이슈 #43): 한글을 치다 누른 Tab은 글자를 확정하고 들여쓰지만, 한자·특수문자 후보 창에서 누른 Tab은
+// 입력기가 후보 목록을 넓게 펼치는 데 쓴다. 한글을 치다 누른 Tab은 그 자리에서 조합을 끝내 한글을 확정하므로, 조합이 끝나기 전에
+// 다른 키가 오거나 확정된 글이 한글이 아니면(후보를 마우스로 고르면 키가 오지 않는다) 그 Tab은 입력기가 쓴 것이다
+const HANGUL_TEXT = /^[\u3131-\u3163\uAC00-\uD7A3]+$/; // 한글을 쳐서 확정되는 글: 요즘 한글 낱자(ㄱ–ㅣ)와 글자(가–힣)
+const MODIFIER_KEY = /^(Shift|Control|Alt|Meta)/; // 홀로 누르면 글자를 넣지 않는 키 (Shift+Tab의 Shift 등). key와 code 둘 다 본다
+
 // 편집기의 바깥 동작(저장, 초안 저장, 닫기, 더보기, 입력할 때)은 화면이 넘겨준다.
 // 메모를 지우는 것도 저장이다: 비운 채 저장하면 화면이 지울지 묻고 지운다
 export function createMemoEditor({
@@ -296,7 +302,8 @@ export function createMemoEditor({
   let previewRun = 0;
   let busy = false;
   let shiftEnter = false;
-  let pendingTab = null; // 한글 조합 중에 누른 Tab (true면 Shift+Tab)
+  let composing = false; // 작성 칸에서 조합이 진행 중인지 (compositionstart부터 compositionend까지)
+  let pendingTab = null; // 한글 조합 중에 누른 Tab (true면 Shift+Tab). 조합이 끝나 한글이 확정되면 들여쓴다 (HANGUL_TEXT)
   let pendingDraftSave = false; // 한글 조합 중에 누른 Ctrl+S
   let pendingPreviewToggle = false; // 한글 조합 중에 누른 Ctrl+Shift+P
   let savedMemo = hasMemo; // 저장된 메모가 있는지 (비우고 저장하면 지워진다고 알린다)
@@ -787,8 +794,18 @@ export function createMemoEditor({
   // 서식 버튼을 눌러도 작성 칸의 선택이 풀리지 않게 한다
   el.querySelector('.memo-format').addEventListener('mousedown', (e) => e.preventDefault());
 
+  // 조합 중에 누른 Tab을 들여쓰지 않고 버린다 (HANGUL_TEXT 위의 설명). 조합이 끝나기 전에 어딘가를 누르면 조합이 그 클릭으로 끝나므로,
+  // Tab을 미뤄 둔 동안만 페이지 어디를 누르든 알 수 있게 document에서 듣는다
+  function dropPendingTab() {
+    pendingTab = null;
+    document.removeEventListener('pointerdown', dropPendingTab, true);
+  }
+
   input.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
+    // 조합 중에 누른 Tab 뒤에 다른 키가 오면(후보를 고르는 숫자·Enter·화살표, 후보 창을 닫는 Esc, 이어 치는 글자) 그 Tab은 입력기가 쓴 것이다
+    const isTab = e.key === 'Tab' || e.code === 'Tab';
+    if (pendingTab !== null && !isTab && !MODIFIER_KEY.test(e.key) && !MODIFIER_KEY.test(e.code)) dropPendingTab();
     if (e.key === 'Enter') shiftEnter = e.shiftKey;
     // Alt+F10: 서식 도구 모음으로 (작성 칸의 선택은 그대로 남아, 도구를 누르면 그 선택에 적용하고 작성 칸으로 돌아온다)
     if (isToolbarKey(e)) {
@@ -797,12 +814,19 @@ export function createMemoEditor({
       return;
     }
     // Tab은 다음 버튼으로 넘어가지 않고 들여쓴다 (작성 칸을 떠날 때는 Ctrl+Enter 저장, Esc 취소).
-    // 한글 조합 중에 누른 Tab은 조합이 끝나 글자가 확정된 뒤에 들여쓴다 (조합 중에는 key가 'Process'라 code로 본다)
-    if ((e.key === 'Tab' || e.code === 'Tab') && !mod && !e.altKey) {
+    // 한글 조합 중에 누른 Tab은 조합이 끝나 한글이 확정된 뒤에 들여쓴다 (조합 중에는 key가 'Process'라 code로 본다).
+    // 한자·특수문자 후보 창에서 누른 Tab은 들여쓰지 않는다 (HANGUL_TEXT 위의 설명).
+    // keyCode 229(입력기가 받은 키)는 조합이 아직 진행 중일 때만 조합 중으로 본다: Safari는 조합을 끝낸 뒤에 그 Tab을 229로 보내는데,
+    // 그때 미루면 끝날 조합이 없어 들여쓰지 못한다
+    if (isTab && !mod && !e.altKey) {
       e.preventDefault();
       if (busy) return;
-      if (e.isComposing || e.keyCode === 229) pendingTab = e.shiftKey;
-      else indentLines(e.shiftKey);
+      if (e.isComposing || (composing && e.keyCode === 229)) {
+        pendingTab = e.shiftKey;
+        document.addEventListener('pointerdown', dropPendingTab, true);
+      } else {
+        indentLines(e.shiftKey);
+      }
       return;
     }
     // Ctrl+S: 브라우저의 '페이지 저장' 대신 초안 저장. 한글 조합 중이면 글자가 확정된 뒤에 저장한다
@@ -865,7 +889,12 @@ export function createMemoEditor({
 
   input.addEventListener('beforeinput', beforeInput);
 
-  input.addEventListener('compositionend', () => {
+  input.addEventListener('compositionstart', () => {
+    composing = true;
+  });
+
+  input.addEventListener('compositionend', (e) => {
+    composing = false;
     if (pendingDraftSave) {
       pendingDraftSave = false;
       setTimeout(onSaveDraft);
@@ -876,9 +905,14 @@ export function createMemoEditor({
     }
     if (pendingTab === null) return;
     const outdent = pendingTab;
-    pendingTab = null;
+    dropPendingTab();
+    // 한자·특수문자로 확정됐으면 후보 창에서 고른 것이다 (HANGUL_TEXT 위의 설명)
+    if (!HANGUL_TEXT.test(e.data || '')) return;
     setTimeout(() => indentLines(outdent));
   });
+
+  // 조합 중에 작성 칸을 떠나면(다른 창으로 가는 등) 미뤄 둔 Tab도 버린다
+  input.addEventListener('blur', dropPendingTab);
 
   input.addEventListener('input', () => {
     movePairs();
@@ -943,6 +977,7 @@ export function createMemoEditor({
     destroy() {
       clearTimeout(previewTimer);
       clearTimeout(changesTimer);
+      dropPendingTab(); // 조합 중에 닫으면 document에 남은 리스너를 거둔다
     },
   };
 }
