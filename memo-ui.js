@@ -253,7 +253,7 @@ export function createMemoEditor({
   });
 
   toolbar.addEventListener('keydown', (e) => {
-    // 도구 모음에서 Esc는 작성 칸으로 돌아간다 (작성 칸이 없는 미리보기·변경 사항에서는 전처럼 편집 취소)
+    // 도구 모음에서 Esc는 작성 칸으로 돌아간다 (작성 칸이 없는 미리보기에서는 전처럼 편집 취소, 변경 사항에서는 보던 보기로)
     if (e.key === 'Escape' && mode === 'write') {
       e.preventDefault();
       e.stopPropagation();
@@ -325,6 +325,15 @@ export function createMemoEditor({
   // 꼬리의 '+3 −1' 버튼: 변경 사항을 켜고 끈다. 끄면 그 전에 보던 보기(작성 · 미리보기)로 돌아간다
   function toggleChanges() {
     setMode(mode === 'changes' ? modeBeforeChanges : 'changes');
+  }
+
+  // 변경 사항은 '+3 −1'로 잠깐 펼쳐 보는 보기라, 닫는 키(Esc, 앱의 ←·뒤로 가기)는 편집기보다 이 보기를 먼저 닫는다 (앱 이슈 #15).
+  // 변경 사항을 보던 중이면 그 전에 보던 보기로 돌아가고 true, 아니면 false (그때는 부른 쪽이 편집기를 닫는다)
+  function leaveChanges({ focus = true } = {}) {
+    if (mode !== 'changes') return false;
+    mode = modeBeforeChanges;
+    applyMode({ focus });
+    return true;
   }
 
   // Ctrl+Shift+P (맥은 Cmd+Shift+P): 미리보기를 켜고 끈다. GitHub 편집기의 작성·미리보기 전환과 같은 키다.
@@ -718,7 +727,7 @@ export function createMemoEditor({
       if (!busy) onSave();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      if (!busy) onCancel();
+      if (!busy && !leaveChanges()) onCancel();
     } else if (isShortcut(e, 'b')) {
       e.preventDefault();
       applyFormat('bold');
@@ -728,7 +737,8 @@ export function createMemoEditor({
     }
   });
 
-  // 미리보기 중이나 버튼에 포커스가 있을 때도 Esc로 닫기, Ctrl+Enter로 저장, Ctrl+S로 초안 저장, Ctrl+Shift+P로 미리보기 전환을 한다
+  // 미리보기 중이나 버튼에 포커스가 있을 때도 Esc로 닫기(변경 사항을 보던 중이면 그 보기만 닫기), Ctrl+Enter로 저장, Ctrl+S로 초안 저장,
+  // Ctrl+Shift+P로 미리보기 전환을 한다
   el.addEventListener('keydown', (e) => {
     if (e.target === input) return;
     if (isToolbarKey(e)) {
@@ -745,7 +755,7 @@ export function createMemoEditor({
     if (busy) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      onCancel();
+      if (!leaveChanges()) onCancel();
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       onSave();
@@ -808,6 +818,8 @@ export function createMemoEditor({
       renderChanges();
       updateChangesButton();
     },
+    // 앱의 ←·뒤로 가기: 변경 사항을 보던 중이면 그 전 보기로 돌아가고 true (focus: 돌아간 보기에 초점을 줄지. 앱은 자판을 띄우지 않으려 주지 않는다)
+    leaveChanges,
     // 저장된 메모가 바뀌었을 때 (다른 곳에서 저장한 메모를 새로 읽었을 때) 변경 사항을 다시 비교한다
     refreshChanges() {
       renderChanges();
@@ -1168,6 +1180,9 @@ export function renderMemoDiff(container, before, after, { stats = true } = {}) 
   const file = make('div', 'memo-diff-file');
   file.setAttribute('role', 'group');
   file.setAttribute('aria-label', '저장한 메모와 바뀐 줄');
+  // 줄 번호 칸은 가장 큰 줄 번호의 자릿수만큼만 둔다 (memo.css의 --diff-num-width)
+  const lastLine = Math.max(before.split('\n').length, after.split('\n').length);
+  file.style.setProperty('--diff-digits', String(String(lastLine).length));
   parts.forEach((part, index) => {
     if (part.kind === 'same') {
       const rows = part.lines.map((text, k) => row('same', part.oldStart + k + 1, part.newStart + k + 1, text));
