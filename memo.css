@@ -246,6 +246,8 @@
   min-height: 0;
   margin-right: 6px;
   overflow-y: auto;
+  /* 편집기처럼 메모가 짧을 때부터 스크롤바 자리를 비워 둔다 (메모가 길어져 스크롤바가 생겨도 줄바꿈 위치가 그대로다) */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 
