@@ -932,6 +932,38 @@
       }
     }
 
+    /* ---------- 맨 위로: 좁은 화면에서 한 화면 넘게 내리면 아래 가운데에 띄운다 (앱 첫 화면과 같다) ----------
+       좁은 화면은 필터와 검색창이 목록 위에서 함께 올라가, 220개를 내려간 뒤 바꾸려면 처음까지 밀어 올려야 했다
+       (휴대폰 브라우저는 잡아 끌 스크롤바도 없다). 넓은 화면은 필터 패널이 붙어 있어 띄우지 않는다.
+       오른쪽에 두면 행 끝의 별표를 가려 가운데에 둔다. 펼친 목록(.cat-menu)처럼 지면 색 면에 그림자를 두고,
+       다크 테마에서도 지면과 갈리도록 선을 두른다 */
+    .to-top { display: none; }
+
+    @media (max-width: 960px) {
+      .to-top {
+        position: fixed;
+        left: 50%;
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+        z-index: 60;
+        display: inline-flex;
+        height: 34px;
+        padding: 0 14px 0 12px;
+        border: 1px solid var(--rule);
+        background: var(--bg-paper);
+        box-shadow: var(--pop-shadow);
+        opacity: 0;
+        visibility: hidden;
+        transform: translate(-50%, 8px);
+        transition: opacity 0.15s, transform 0.15s, visibility 0s linear 0.15s, background-color 0.15s, color 0.15s;
+      }
+      .to-top.show {
+        opacity: 1;
+        visibility: visible;
+        transform: translate(-50%, 0);
+        transition: opacity 0.15s, transform 0.15s, background-color 0.15s, color 0.15s;
+      }
+    }
+
     /* 좁은 화면: 패널을 지면 위아래로 나눠 쌓는다 */
     @media (max-width: 960px) {
       .layout {
@@ -990,8 +1022,9 @@
 
     @media (max-width: 640px) {
       .account-name { display: none; }
+      /* 아래 여백은 넓은 화면과 같다: 끝까지 내리면 마지막 줄(저장 상태)이 맨 위로 버튼 위로 올라온다 */
       .layout {
-        margin: 4px 0 40px;
+        margin: 4px 0 72px;
         padding: 0;
       }
       .side-main,
@@ -1190,6 +1223,14 @@
     </main>
   </div>
 
+  <button type="button" id="to-top" class="btn to-top">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="19" x2="12" y2="5"></line>
+      <polyline points="5 12 12 5 19 12"></polyline>
+    </svg>
+    맨 위로
+  </button>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <dialog id="repo-dialog" class="repo-dialog" aria-labelledby="repo-dialog-title">
@@ -1315,6 +1356,7 @@
       filterReset: document.querySelector('.list-head [data-action="filter-reset"]'),
       list: document.getElementById('list'),
       toast: document.getElementById('toast'),
+      toTop: document.getElementById('to-top'),
       rowTemplate: document.getElementById('row-template'),
     };
 
@@ -2370,6 +2412,24 @@
       });
 
       els.filterReset.addEventListener('click', resetFilter);
+
+      // 맨 위로 (좁은 화면에서만 보인다): 한 화면 넘게 내리면 띄운다. 스크롤할 때마다 재지 않고 다음 그리기에 한 번 잰다
+      let toTopFrame = 0;
+      const updateToTop = () => {
+        toTopFrame = 0;
+        els.toTop.classList.toggle('show', window.scrollY > window.innerHeight);
+      };
+      const scheduleToTop = () => {
+        if (!toTopFrame) toTopFrame = requestAnimationFrame(updateToTop);
+      };
+      window.addEventListener('scroll', scheduleToTop, { passive: true });
+      window.addEventListener('resize', scheduleToTop);
+      scheduleToTop();
+      els.toTop.addEventListener('click', () => {
+        // 움직임 줄이기를 켰으면 곧바로 옮긴다 (CSS의 scroll-behavior는 scrollTo의 behavior를 이기지 못한다)
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+      });
 
       els.stats.addEventListener('click', (e) => {
         const button = e.target.closest('[data-filter]');
